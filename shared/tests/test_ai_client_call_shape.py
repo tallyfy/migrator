@@ -3,7 +3,7 @@ Contract test for how every vendor's AIClient calls Claude (issue #19).
 
 WHY THIS FILE EXISTS
 --------------------
-Every `*/src/api/ai_client.py` file calls `claude-opus-5-5`. That model
+Every `*/src/api/ai_client.py` file calls `claude-opus-5-6`. That model
 differs from the Opus 4.6 the clients were written for in three ways that break a
 bare model-ID swap:
 
@@ -47,7 +47,7 @@ import pytest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-MODEL = 'claude-opus-5-5'
+MODEL = 'claude-opus-5-6'
 MAX_TOKENS = 16000
 EFFORT_BODY = {'output_config': {'effort': 'medium'}}
 SAMPLING_PARAMS = ('temperature', 'top_p', 'top_k')
@@ -55,9 +55,10 @@ SAMPLING_PARAMS = ('temperature', 'top_p', 'top_k')
 # Model IDs are checked against what the API says about effort: accepted by Opus 4.5
 # and later, Sonnet 4.6 and later, and Fable; a 400 on Haiku 4.5 and older models.
 TAKES_EFFORT = [
-    'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-6',
-    'claude-opus-4-5', 'claude-opus-4-5-20251101', 'claude-sonnet-5',
-    'claude-sonnet-4-6', 'claude-fable-5', 'claude-fable-5-1',
+    'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8',
+    'claude-opus-4-6', 'claude-opus-4-5', 'claude-opus-4-5-20251101',
+    'claude-sonnet-5-6', 'claude-sonnet-5', 'claude-sonnet-4-6',
+    'claude-fable-5', 'claude-fable-5-1',
 ]
 REJECTS_EFFORT = [
     'claude-haiku-4-5', 'claude-haiku-4-5-20251001', 'claude-3-haiku-20240307',
@@ -213,9 +214,10 @@ def test_every_messages_create_call_in_every_client_has_the_new_shape():
                     f'{where} asks _effort_body about a different model than it sends'
                 )
             else:
-                # A literal effort is only safe beside a literal model that takes it.
+                # A literal effort is only safe beside the fixed model that takes it: the
+                # module's own MODEL, whose value the sweep below pins.
                 assert ast.literal_eval(body) == EFFORT_BODY, where
-                assert isinstance(model, ast.Constant) and model.value == MODEL, where
+                assert isinstance(model, ast.Name) and model.id == 'MODEL', where
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) \
                     and re.fullmatch(r'claude-[a-z0-9-]+', node.value):

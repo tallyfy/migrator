@@ -101,6 +101,8 @@ TALLYFY_ORG_SLUG=your_organization_slug
 ANTHROPIC_API_KEY=your_anthropic_api_key
 ```
 
+The AI decisions in `src/api/ai_client.py` use Claude Opus 5.6, which needs an Anthropic organization with 30-day data retention. This migrator has no `AI_MODEL` setting, so if yours has zero data retention, change `MODEL` in that file to `claude-opus-5-5`.
+
 ## 🎯 Quick Start
 
 ### Basic migration (what works today):

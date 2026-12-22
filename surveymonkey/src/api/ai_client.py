@@ -14,7 +14,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-# These clients default to claude-opus-5-5, which rejects sampling parameters and
+# These clients default to claude-opus-5-6, which rejects sampling parameters and
 # always thinks.
 def _response_text(response) -> str:
     """Join the text blocks of a Messages API response.
@@ -64,7 +64,7 @@ class AIClient:
     def __init__(self, api_key: Optional[str] = None):
         """Initialize AI client with optional API key"""
         self.api_key = api_key or os.getenv('ANTHROPIC_API_KEY')
-        self.model = os.getenv('AI_MODEL', 'claude-opus-5-5')
+        self.model = os.getenv('AI_MODEL', 'claude-opus-5-6')
         self.max_tokens = int(os.getenv('AI_MAX_TOKENS', '16000'))
         self.client = None
         self.enabled = False

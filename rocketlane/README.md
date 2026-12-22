@@ -94,7 +94,7 @@ CUSTOMER_PORTAL_HANDLING=guest_users  # guest_users or organizations
 ```env
 # Anthropic API for intelligent decisions
 ANTHROPIC_API_KEY=sk-ant-api03-...
-AI_MODEL=claude-opus-5-5
+AI_MODEL=claude-opus-5-6
 AI_MAX_TOKENS=16000
 
 # AI Feature Flags
@@ -103,6 +103,8 @@ AI_MAP_FIELDS=true
 AI_TRANSFORM_PARADIGM=true
 AI_OPTIMIZE_BATCHES=true
 ```
+
+Opus 5.6 needs an Anthropic organization with 30-day data retention. If yours has zero data retention, set `AI_MODEL=claude-opus-5-5`.
 
 ## 🚦 Quick Start
 

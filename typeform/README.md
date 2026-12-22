@@ -96,7 +96,7 @@ VARIABLE_HANDLING=process_data  # Options: process_data, calculated_fields, meta
 ```env
 # Anthropic API for intelligent form splitting decisions
 ANTHROPIC_API_KEY=sk-ant-api03-...  # REQUIRED for form analysis
-AI_MODEL=claude-opus-5-5
+AI_MODEL=claude-opus-5-6
 AI_MAX_TOKENS=16000
 
 # AI Feature Flags
@@ -105,6 +105,8 @@ AI_GROUP_FIELDS_LOGICALLY=true  # Smart field grouping for steps
 AI_MAP_COMPLEX_LOGIC=true  # Convert logic jumps intelligently
 AI_OPTIMIZE_USER_FLOW=true  # Create optimal step sequence
 ```
+
+Opus 5.6 needs an Anthropic organization with 30-day data retention. If yours has zero data retention, set `AI_MODEL=claude-opus-5-5`.
 
 ## 🚦 Quick Start
 

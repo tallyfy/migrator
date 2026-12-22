@@ -118,6 +118,7 @@ The system uses environment variables for sensitive configuration. See `.env.exa
 Key variables:
 - `PROCESS_STREET_API_KEY`: Your Process Street API key
 - `TALLYFY_CLIENT_ID/SECRET`: OAuth2 credentials
+- `AI_MODEL`: Claude model for ambiguous fields (default: `claude-opus-5-6`). Opus 5.6 needs an Anthropic organization with 30-day data retention. If yours has zero data retention, set `AI_MODEL=claude-opus-5-5`.
 - `LOG_LEVEL`: DEBUG, INFO, WARNING, ERROR
 - `BATCH_SIZE`: Items per batch (default: 20)
 - `CONTINUE_ON_ERROR`: Continue if items fail (default: true)

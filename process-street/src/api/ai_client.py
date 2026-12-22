@@ -17,7 +17,7 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
-# These clients default to claude-opus-5-5, which rejects sampling parameters and
+# These clients default to claude-opus-5-6, which rejects sampling parameters and
 # always thinks.
 def _response_text(response) -> str:
     """Join the text blocks of a Messages API response.
@@ -65,7 +65,7 @@ class AIClient:
     """AI-powered decision maker for ambiguous migration cases."""
     
     def __init__(self, api_key: Optional[str] = None, 
-                 model: str = "claude-opus-5-5"):
+                 model: str = "claude-opus-5-6"):
         """Initialize AI client.
         
         Args:

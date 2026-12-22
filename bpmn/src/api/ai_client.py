@@ -12,9 +12,12 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-# These clients call claude-opus-5-5, which rejects sampling parameters and always thinks.
+# The one model every call below uses. It rejects sampling parameters and always thinks.
 # Effort goes through extra_body as {'output_config': {'effort': 'medium'}} so it
 # works on old anthropic SDK versions as well as new ones.
+MODEL = "claude-opus-5-6"
+
+
 def _response_text(response) -> str:
     """Join the text blocks of a Messages API response.
 
@@ -116,7 +119,7 @@ class AIClient:
             
             # Make AI call
             response = self.client.messages.create(
-                model="claude-opus-5-5",
+                model=MODEL,
                 max_tokens=16000,
                 extra_body={'output_config': {'effort': 'medium'}},
                 system="You are an expert in BPMN to workflow transformation. Respond with JSON only.",
@@ -176,7 +179,7 @@ class AIClient:
             
             # Make AI call
             response = self.client.messages.create(
-                model="claude-opus-5-5",
+                model=MODEL,
                 max_tokens=16000,
                 extra_body={'output_config': {'effort': 'medium'}},
                 system="You are an expert in business process optimization. Respond with JSON only.",
@@ -226,7 +229,7 @@ class AIClient:
             
             # Make AI call
             response = self.client.messages.create(
-                model="claude-opus-5-5",
+                model=MODEL,
                 max_tokens=16000,
                 extra_body={'output_config': {'effort': 'medium'}},
                 system="You are an expert in workflow event handling. Respond with JSON only.",
@@ -283,7 +286,7 @@ class AIClient:
             
             # Make AI call
             response = self.client.messages.create(
-                model="claude-opus-5-5",
+                model=MODEL,
                 max_tokens=16000,
                 extra_body={'output_config': {'effort': 'medium'}},
                 system="You are an expert in organizational role mapping. Respond with JSON only.",
@@ -328,7 +331,7 @@ class AIClient:
             
             # Make AI call
             response = self.client.messages.create(
-                model="claude-opus-5-5",
+                model=MODEL,
                 max_tokens=16000,
                 extra_body={'output_config': {'effort': 'medium'}},
                 system="You are an expert in workflow loop handling. Respond with JSON only.",

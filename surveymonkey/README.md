@@ -93,9 +93,11 @@ MAX_RESPONSES_PER_SURVEY=50
 ```env
 # Anthropic API for intelligent survey splitting decisions
 ANTHROPIC_API_KEY=sk-ant-api03-...  # REQUIRED for survey analysis
-AI_MODEL=claude-opus-5-5
+AI_MODEL=claude-opus-5-6
 AI_MAX_TOKENS=16000
 ```
+
+Opus 5.6 needs an Anthropic organization with 30-day data retention. If yours has zero data retention, set `AI_MODEL=claude-opus-5-5`.
 
 ## Quick Start
 
