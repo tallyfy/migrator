@@ -325,10 +325,10 @@ def test_a_reply_with_no_text_takes_the_fallback(vendor, tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# bpmn/src/migration_assistant.py: two direct Haiku 4.5 calls outside ai_client.py.
+# bpmn/src/migration_assistant.py: two direct Haiku calls outside ai_client.py.
 
 ASSISTANT = os.path.join(REPO_ROOT, 'bpmn', 'src', 'migration_assistant.py')
-ASSISTANT_MODEL = 'claude-haiku-4-5-20251001'
+ASSISTANT_MODEL = 'claude-haiku-5-5'
 ELEMENT = {'type': 'userTask', 'id': 't1', 'name': 'Review'}
 CONTEXT = {'previous': 'start', 'next': ['end']}
 # One object that satisfies both calls: the element-analysis keys and the four
@@ -372,15 +372,18 @@ def test_assistant_keeps_haiku_and_sends_no_sampling_parameter_or_effort(monkeyp
         for param in ('output_config', 'thinking'):
             assert param not in kwargs, f'migration_assistant sends {param} as a named argument'
         assert 'effort' not in json.dumps(kwargs.get('extra_body') or {}), (
-            'migration_assistant sends effort; Haiku 4.5 400s on it'
+            'migration_assistant sends effort; both calls run on the default'
         )
     # Element analysis sends nothing extra. The optimization call asks for
-    # structured output, which Haiku 4.5 supports (test_bpmn_optimization_reply.py).
+    # structured output, which Haiku supports (test_bpmn_optimization_reply.py).
     assert 'extra_body' not in fake.calls[0]
     assert set(fake.calls[1]['extra_body']) == {'output_config'}
     assert set(fake.calls[1]['extra_body']['output_config']) == {'format'}
     assert decision.strategy == 'transform' and decision.ai_reasoning == 'probe'
     assert optimization == OPTIMIZATION_LISTS
+    # Haiku 5.5 thinks before it answers, and the thinking counts toward max_tokens.
+    # The 1000 sent to Haiku 4.5 left too little room for both.
+    assert fake.calls[0].get('max_tokens') == 8000
     # A live optimization reply ran to about 3,200 output tokens. At the old 1500
     # the JSON was cut off and the method returned its error result.
     assert fake.calls[1].get('max_tokens') == 8000, (

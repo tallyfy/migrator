@@ -37,7 +37,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 ASSISTANT = os.path.join(REPO_ROOT, 'bpmn', 'src', 'migration_assistant.py')
 SAMPLE_BPMN = os.path.join(REPO_ROOT, 'bpmn', 'tests', 'sample_order_process.bpmn')
 
-MODEL = 'claude-haiku-4-5-20251001'
+MODEL = 'claude-haiku-5-5'
 KEYS = ('optimizations', 'complexity_reduction',
         'unsupported_pattern_alternatives', 'tallyfy_best_practices')
 VALID = {key: [f'{key} one', f'{key} two'] for key in KEYS}
@@ -120,7 +120,7 @@ def test_the_call_asks_for_structured_output_and_no_effort(module, monkeypatch):
             'additionalProperties': False,
         },
     }}}
-    assert 'effort' not in json.dumps(kwargs), 'Haiku 4.5 returns a 400 for effort'
+    assert 'effort' not in json.dumps(kwargs), 'the call runs on the default effort'
     for param in ('temperature', 'top_p', 'top_k', 'thinking', 'output_config'):
         assert param not in kwargs
 

@@ -25,9 +25,14 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# Both calls below stay on Haiku 4.5. They send no sampling parameter, because
-# anthropic 1.x has no temperature argument and raises TypeError on one, and no
-# effort, because Haiku 4.5 returns a 400 for it.
+# Both calls below run on Haiku, the fast tier. They send no sampling parameter,
+# because anthropic 1.x has no temperature argument and raises TypeError on one,
+# and Haiku 5.5 returns a 400 for a changed one. They send no effort, so they run
+# on the model's own default (medium). Haiku 5.5 thinks before it answers, and
+# max_tokens has to hold the thinking and the reply.
+MODEL = "claude-haiku-5-5"
+
+
 def _response_text(response) -> str:
     """Join the text blocks of a Messages API response.
 
@@ -91,8 +96,8 @@ _OPTIMIZATION_SCHEMA = {
     'additionalProperties': False,
 }
 # Sent through extra_body, like the effort in ai_client.py, so it works on every
-# anthropic SDK version the requirements pin allows. Haiku 4.5 supports
-# output_config.format; it still takes no effort.
+# anthropic SDK version the requirements pin allows. Haiku supports
+# output_config.format.
 _OPTIMIZATION_FORMAT = {
     'output_config': {'format': {'type': 'json_schema', 'schema': _OPTIMIZATION_SCHEMA}}
 }
@@ -189,8 +194,8 @@ class ClaudeAIMigrationAssistant:
         
         try:
             response = self.client.messages.create(
-                model="claude-haiku-4-5-20251001",
-                max_tokens=1000,
+                model=MODEL,
+                max_tokens=8000,
                 system="""You are an expert in BPMN to Tallyfy migration. Analyze BPMN elements and provide migration strategies.
                 
 Tallyfy supports:
@@ -368,7 +373,7 @@ Give specific, actionable recommendations, one short sentence per list item."""
         for attempt in (1, 2):
             try:
                 response = self.client.messages.create(
-                    model="claude-haiku-4-5-20251001",
+                    model=MODEL,
                     max_tokens=8000,
                     system="You are a process optimization expert specializing in BPMN to Tallyfy migration.",
                     messages=[{"role": "user", "content": prompt}],
