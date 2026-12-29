@@ -80,7 +80,8 @@ MONDAY_API_TOKEN=your_monday_api_token_here
 
 # Tallyfy API Configuration
 TALLYFY_API_KEY=your_tallyfy_api_key_here
-TALLYFY_ORGANIZATION=your_organization_subdomain
+# 32 characters, in Tallyfy under Settings > Organization > Details
+TALLYFY_ORGANIZATION=your_organization_id
 ```
 
 ### Optional Settings

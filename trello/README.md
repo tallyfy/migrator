@@ -82,7 +82,8 @@ TRELLO_TOKEN=your_token_here
 
 # Tallyfy API Configuration
 TALLYFY_API_KEY=your_tallyfy_key_here
-TALLYFY_ORGANIZATION=your_organization_subdomain
+# 32 characters, in Tallyfy under Settings > Organization > Details
+TALLYFY_ORGANIZATION=your_organization_id
 
 # Migration Options
 KANBAN_TRANSFORMATION=intelligent  # Options: intelligent, three_step, direct

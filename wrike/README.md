@@ -82,7 +82,8 @@ WRIKE_ACCOUNT_ID=optional_account_id  # Will auto-detect if not provided
 
 # Tallyfy API Configuration
 TALLYFY_API_KEY=your_tallyfy_key_here
-TALLYFY_ORGANIZATION=your_organization_subdomain
+# 32 characters, in Tallyfy under Settings > Organization > Details
+TALLYFY_ORGANIZATION=your_organization_id
 
 # Migration Options
 SPACE_HANDLING=categories  # Options: categories, organizations, flatten

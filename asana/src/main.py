@@ -435,18 +435,21 @@ class AsanaMigrationOrchestrator:
                 tallyfy_member = self.user_transformer.transform_user(user)
                 
                 if not dry_run:
-                    # Create user in Tallyfy
-                    created_member = self.tallyfy_client.create_member(
-                        email=tallyfy_member["text"],
-                        first_name=tallyfy_member['first_name'],
-                        last_name=tallyfy_member['last_name'],
-                        role=tallyfy_member['role']
+                    # Use the member who is already in Tallyfy, or create one
+                    member = (
+                        self.tallyfy_client.get_member_by_email(tallyfy_member["text"])
+                        or self.tallyfy_client.create_member(
+                            email=tallyfy_member["text"],
+                            first_name=tallyfy_member['first_name'],
+                            last_name=tallyfy_member['last_name'],
+                            role=tallyfy_member['role']
+                        )
                     )
                     
                     # Save mapping
                     self.id_mapper.add_user_mapping(
                         asana_gid=user['gid'],
-                        tallyfy_id=created_member.get('id'),
+                        tallyfy_id=member.get('id'),
                         email=tallyfy_member["text"],
                         name=user.get('name'),
                         role=tallyfy_member['role']

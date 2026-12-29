@@ -20,6 +20,8 @@ _sys.path.insert(
     _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))),
 )
 from shared.capture_shapes import normalize_captures
+from shared.organization_id import require_organization_id
+from shared.tallyfy_queries import row_count
 
 
 logger = logging.getLogger(__name__)
@@ -48,30 +50,26 @@ class TallyfyClient:
         
         Args:
             api_key: Tallyfy API key
-            organization: Organization subdomain
+            organization: Organization id
             base_url: API base URL
         """
         self.api_key = api_key
         self.organization = organization
-        self.organization_id = self._generate_org_id(organization)
+        self.organization_id = require_organization_id(organization, 'TALLYFY_ORG_ID')
         self.base_url = base_url.rstrip('/')
         
         self.session = requests.Session()
         self.session.headers.update({
             'Authorization': f'Bearer {api_key}',
             'Content-Type': 'application/json',
-            'Accept': 'application/json'
-            # Note: X-Tallyfy-Client header is NOT required
+            'Accept': 'application/json',
+            'X-Tallyfy-Client': 'APIClient'
         })
         
         # Rate limiting
         self.last_request_time = 0
         self.min_request_interval = 0.5  # 2 requests per second
         
-    def _generate_org_id(self, org_name: str) -> str:
-        """Generate a 32-character organization ID"""
-        return hashlib.md5(org_name.encode()).hexdigest()
-    
     def _generate_id(self, prefix: str = '') -> str:
         """Generate a 32-character hash ID for entities"""
         timestamp = str(time.time()).encode()
@@ -122,6 +120,10 @@ class TallyfyClient:
                 logger.error(f"Response: {e.response.text}")
             raise
     
+    def _query(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Send a query for the helpers in shared/tallyfy_queries.py."""
+        return self._make_request('POST', path, json=body)
+
     # User Management
     def create_user(self, email: str, first_name: str, last_name: str,
                    role: str = 'member') -> Dict[str, Any]:
@@ -440,12 +442,8 @@ class TallyfyClient:
         stats = {}
         
         try:
-            # Get counts
-            checklists = self._make_request('GET', '/checklists')
-            stats['templates'] = len(checklists.get('data', []))
-            
-            runs = self._make_request('GET', '/runs')
-            stats['processes'] = len(runs.get('data', []))
+            stats['templates'] = row_count(self._query, 'checklists', 'title')
+            stats['processes'] = row_count(self._query, 'runs', 'name')
             
         except Exception as e:
             logger.warning(f"Could not fetch statistics: {e}")
