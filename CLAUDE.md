@@ -275,6 +275,26 @@ raises instead of being skipped.
 `shared/tests/test_form_field_values.py` pins the wire contract for every vendor client and
 drives the two live migration paths end to end.
 
+## Tallyfy API Contract: the organization id, lists, counts and members
+
+**Every path needs the organization id**, 32 characters of 0-9 and a-f. It is never made
+from the organization's name. `shared/organization_id.py` checks the setting and says where
+a person finds the id.
+
+**Read a list, a count or a member through `shared/tallyfy_queries.py`.** Its three helpers
+use `POST /organizations/{org}/{users|checklists|runs}/query`:
+
+| Helper | Gives |
+|---|---|
+| `all_rows(send, list_name, columns)` | Every row with its `id` and the given columns. The API gives at most 100 in one answer, so this asks for page after page. |
+| `row_count(send, list_name, column)` | The exact number of rows. |
+| `member_by_email(send, email)` | One member as `id`, `name` and `email`, or `None`. The API ignores upper and lower case. |
+
+`send` is the client's own `_query`. The answer is `{"data": [...], "meta": {...}}`, so
+looping over it, or taking its length, reads the two keys and no rows. Every client sends
+`X-Tallyfy-Client: APIClient`. `shared/tests/test_tallyfy_queries.py` runs all 17 clients
+against a local server that answers this way.
+
 ## Tallyfy API Contract: CREATING form fields on a template
 
 Creating a field is a different contract from writing its value. There are

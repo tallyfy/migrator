@@ -32,6 +32,7 @@ CREATE_PROCESS_VENDORS = ['asana', 'monday', 'kissflow']
 PROCESS_DATA_VENDORS = ['bpmn', 'pipefy', 'process-street']
 
 TIMELINE_ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'
+ORG_ID = '0123456789abcdef0123456789abcdef'
 
 
 def load_client(vendor):
@@ -80,7 +81,7 @@ def assert_prerun_contract(body):
 @pytest.mark.parametrize('vendor', CREATE_RUN_VENDORS)
 def test_create_run_sends_prerun_key(vendor):
     client_cls = load_client(vendor)
-    client = client_cls(api_key='test-key', organization='test-org')
+    client = client_cls(api_key='test-key', organization=ORG_ID)
 
     with patch.object(client_cls, '_make_request', return_value={}) as mock_request:
         client.create_run('checklist-1', 'My Process', {TIMELINE_ID: 'Acme Corp'})
@@ -92,7 +93,7 @@ def test_create_run_sends_prerun_key(vendor):
 def test_create_run_converts_a_list_into_an_object(vendor):
     """The API never accepts a list for prerun."""
     client_cls = load_client(vendor)
-    client = client_cls(api_key='test-key', organization='test-org')
+    client = client_cls(api_key='test-key', organization=ORG_ID)
 
     with patch.object(client_cls, '_make_request', return_value={}) as mock_request:
         client.create_run(

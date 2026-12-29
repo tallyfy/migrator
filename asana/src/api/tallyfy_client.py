@@ -13,6 +13,7 @@ _sys.path.insert(
     _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))),
 )
 from shared.capture_shapes import normalize_captures
+from shared.tallyfy_queries import member_by_email
 
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -64,15 +65,32 @@ class TallyfyClient:
         adapter = HTTPAdapter(max_retries=retry_strategy)
         session.mount("http://", adapter)
         session.mount("https://", adapter)
+
+        # A member query only reads, so its POST may be sent again as well.
+        session.mount(
+            self._url('/users/query'),
+            HTTPAdapter(max_retries=retry_strategy.new(allowed_methods=None)),
+        )
         
         # Set headers
         session.headers.update({
             'Authorization': f'Bearer {self.api_token}',
             'Content-Type': 'application/json',
             'Accept': 'application/json',
-                    })
+            'X-Tallyfy-Client': 'APIClient',
+        })
         
         return session
+    
+    def _url(self, path: str) -> str:
+        """Address of a path inside the organization."""
+        return f"{self.base_url}/organizations/{self.organization_id}{path}"
+
+    def _query(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Send a query for the helpers in shared/tallyfy_queries.py."""
+        response = self.session.post(self._url(path), json=body)
+        response.raise_for_status()
+        return response.json()
     
     def test_connection(self) -> Dict[str, Any]:
         """Test API connectivity.
@@ -123,15 +141,7 @@ class TallyfyClient:
         Returns:
             Member object or None
         """
-        response = self.session.get(f"{self.base_url}/members", 
-                                   params={'organization_id': self.organization_id})
-        response.raise_for_status()
-        
-        members = response.json().get('data', [])
-        for member in members:
-            if member.get("email") == email:
-                return member
-        return None
+        return member_by_email(self._query, email)
     
     def create_group(self, name: str, member_ids: List[str]) -> Dict[str, Any]:
         """Create a group.

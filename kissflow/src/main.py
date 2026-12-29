@@ -322,17 +322,20 @@ class KissflowMigrator:
                 tallyfy_member = self.user_transformer.transform_user(user)
                 
                 if not self.dry_run:
-                    # Create member in Tallyfy
-                    created_member = self.tallyfy_client.create_member(
-                        email=tallyfy_member["text"],
-                        first_name=tallyfy_member['firstname'],
-                        last_name=tallyfy_member['lastname'],
-                        role=tallyfy_member['role']
+                    # Use the member who is already in Tallyfy, or create one
+                    member = (
+                        self.tallyfy_client.get_member_by_email(tallyfy_member["text"])
+                        or self.tallyfy_client.create_member(
+                            email=tallyfy_member["text"],
+                            first_name=tallyfy_member['firstname'],
+                            last_name=tallyfy_member['lastname'],
+                            role=tallyfy_member['role']
+                        )
                     )
                     
                     # Store mapping
-                    self.id_mapper.add_mapping('user', user['Id'], created_member['id'])
-                    user_mapping[user['Id']] = created_member['id']
+                    self.id_mapper.add_mapping('user', user['Id'], member['id'])
+                    user_mapping[user['Id']] = member['id']
                     
                     self.stats['users']['migrated'] += 1
                     logger.info(f"✓ Migrated user: {tallyfy_member['text']}")

@@ -274,13 +274,6 @@ class MondayMigrator:
         }
         
         try:
-            # Check existing Tallyfy users
-            logger.info("Checking existing Tallyfy users...")
-            existing_users = {}
-            if not self.dry_run:
-                tallyfy_users = self.tallyfy.get_users()
-                existing_users = {u["text"].lower(): u for u in tallyfy_users}
-            
             # Transform and create users
             logger.info("Migrating users...")
             for monday_user in users:
@@ -295,12 +288,13 @@ class MondayMigrator:
                     email = tallyfy_member["text"].lower()
                     
                     # Check if user exists
-                    if email in existing_users:
+                    existing = None if self.dry_run else self.tallyfy.get_member_by_email(email)
+                    if existing:
                         logger.info(f"  User {email} already exists, mapping...")
                         self.id_mapper.add_mapping(
                             'user',
                             monday_user['id'],
-                            existing_users[email]['id']
+                            existing['id']
                         )
                         results['users_skipped'] += 1
                     else:

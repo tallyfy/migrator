@@ -23,6 +23,7 @@ sys.path.insert(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
 )
 from shared.capture_shapes import normalize_capture, normalize_captures
+from shared.tallyfy_queries import all_rows, member_by_email
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,7 @@ class TallyfyClient:
         self.session = requests.Session()
         self.session.headers.update({
             'Content-Type': 'application/json',
-            
+            'X-Tallyfy-Client': 'APIClient',
             'Accept': 'application/json'
         })
         
@@ -203,6 +204,10 @@ class TallyfyClient:
             logger.error(f"API request failed: {e}")
             raise
     
+    def _query(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Send a query for the helpers in shared/tallyfy_queries.py."""
+        return self._make_request('POST', path, json=body)
+    
     # Organization Methods
     def get_organization(self) -> Dict[str, Any]:
         """Get current organization details"""
@@ -248,15 +253,11 @@ class TallyfyClient:
     
     def list_users(self) -> List[Dict[str, Any]]:
         """List all users in the organization"""
-        return self._make_request('GET', '/users')
+        return all_rows(self._query, 'users', ['name', 'email'])
     
     def find_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         """Find user by email address"""
-        users = self.list_users()
-        for user in users:
-            if user.get("email") == email:
-                return user
-        return None
+        return member_by_email(self._query, email)
     
     def update_user(self, user_id: str, user_data: Dict[str, Any]) -> Dict[str, Any]:
         """Update user information"""
@@ -327,7 +328,7 @@ class TallyfyClient:
     
     def list_checklists(self) -> List[Dict[str, Any]]:
         """List all checklists in the organization"""
-        return self._make_request('GET', f'/api/organizations/{self.organization_id}/checklists')
+        return all_rows(self._query, 'checklists', ['title'])
     
     # Step Methods
     def create_step(self, checklist_id: str, step_data: Dict[str, Any]) -> Dict[str, Any]:

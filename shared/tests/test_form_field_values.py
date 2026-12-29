@@ -83,7 +83,7 @@ def build_client(vendor):
             return client_cls, client_cls(
                 'https://api.example.com', 'id', 'secret', 'org', 'slug'
             )
-    return client_cls, client_cls(api_key='test-key', organization='test-org')
+    return client_cls, client_cls(api_key='test-key', organization='0123456789abcdef0123456789abcdef')
 
 
 def run_form_fields_response():

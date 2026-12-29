@@ -88,7 +88,6 @@ KNOWN_MISSING = [
     ('monday', 'MondayClient', 'get_items'),
     ('monday', 'MondayClient', 'get_workspace'),
     ('monday', 'TallyfyClient', 'batch_create_processes'),
-    ('monday', 'TallyfyClient', 'get_users'),
     ('nextmatter', 'CheckpointManager', 'get_last_completed_phase'),
     ('nextmatter', 'CheckpointManager', 'save_phase_checkpoint'),
     ('nextmatter', 'ErrorHandler', 'handle_critical_error'),

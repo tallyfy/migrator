@@ -81,7 +81,8 @@ SURVEYMONKEY_ACCESS_TOKEN=your_oauth_access_token_here
 
 # Tallyfy API Configuration
 TALLYFY_API_KEY=your_tallyfy_key_here
-TALLYFY_ORG_ID=your_organization_subdomain
+# 32 characters, in Tallyfy under Settings > Organization > Details
+TALLYFY_ORG_ID=your_organization_id
 
 # Migration Options
 MIGRATE_RESPONSES=true

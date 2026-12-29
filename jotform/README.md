@@ -82,7 +82,8 @@ JOTFORM_API_BASE=https://api.jotform.com  # or eu-api.jotform.com, hipaa-api.jot
 
 # Tallyfy API Configuration
 TALLYFY_API_KEY=your_tallyfy_key_here
-TALLYFY_ORGANIZATION=your_organization_subdomain
+# 32 characters, in Tallyfy under Settings > Organization > Details
+TALLYFY_ORGANIZATION=your_organization_id
 
 # Migration Options
 FORM_SPLITTING_THRESHOLD=20  # Fields above this trigger splitting analysis
