@@ -112,7 +112,8 @@ MONDAY_ITEM = {
     'updates': [{'id': 'n1', 'body': 'Called them', 'creator': {'id': '1', 'name': 'Ada Old'}}],
 }
 
-# The source client each main.py uses, and what its methods answer. Every other method answers [].
+# The source client each main.py uses, and what its methods answer, or a function that
+# gives the answer. Every other method answers [].
 SOURCES = {
     'asana': ('AsanaClient', {
         'get_workspaces': [{'gid': 'w1', 'name': 'Work'}],
@@ -148,8 +149,9 @@ SOURCES = {
         'get_project_templates': [{'id': 't1', 'name': 'Onboarding'}],
     }),
     'typeform': ('TypeformClient', {
-        'get_workspaces': {'items': [{'id': 'w1', 'name': 'Work'}]},
-        'get_workspace_members': TYPEFORM_PEOPLE,
+        'get_workspaces': {'items': [{'id': 'w1', 'name': 'Work'}, {'id': 'w2', 'name': 'Sales'}]},
+        # Ada is in both workspaces.
+        'get_workspace_members': lambda workspace_id: TYPEFORM_PEOPLE[:1] if workspace_id == 'w1' else TYPEFORM_PEOPLE,
         'get_themes': {},
         'get_forms': {'items': [{'id': 'f1'}] if RESPONDENTS else []},
         'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [
@@ -184,7 +186,8 @@ class Source:
 
         def answer(*args, **kwargs):
             signature.bind(self, *args, **kwargs)
-            return self._answers.get(method, [])
+            given = self._answers.get(method, [])
+            return given(*args, **kwargs) if callable(given) else given
         return answer
 
 

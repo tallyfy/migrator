@@ -475,6 +475,11 @@ class SurveyMonkeyMigrator:
 
                 logger.info(f"  - Found {len(response_items)} responses")
 
+                if self.dry_run:
+                    logger.info(f"    [DRY RUN] Would create {len(response_items)} processes")
+                    self.stats['responses_migrated'] += len(response_items)
+                    continue
+
                 # Kick-off field definitions for the target template. Without
                 # them every prerun value is discarded by the API, so a failure
                 # here must skip the survey rather than launch empty processes.
@@ -482,6 +487,7 @@ class SurveyMonkeyMigrator:
                     kickoff_fields = self.kickoff_fields.require(blueprint_id)
                 except KickoffFieldError as e:
                     logger.error(f"  - Cannot migrate responses for {survey_title}: {e}")
+                    self.stats['errors'].append(f"Response migration: {e}")
                     continue
 
                 # Transform responses
@@ -496,24 +502,18 @@ class SurveyMonkeyMigrator:
                 for idx, process in enumerate(processes):
                     response_id = response_items[idx].get('id', f"response_{idx}")
 
-                    if not self.dry_run:
-                        try:
-                            result = self.tallyfy.create_run(
-                                process['checklist_id'],
-                                process['name'],
-                                process.get('prerun')
-                            )
-
-                            if result:
-                                instance_mapping[response_id] = result.get('id', '')
-                                logger.info(f"    Created process for response {response_id[:8]}")
-                        except Exception as e:
-                            logger.error(f"    Failed to create process: {e}")
-                    else:
-                        instance_mapping[response_id] = f"dry_run_instance_{len(instance_mapping)}"
-                        logger.info(f"    [DRY RUN] Would create process for response {response_id[:8]}")
-
-                    self.stats['responses_migrated'] += 1
+                    try:
+                        result = self.tallyfy.create_run(
+                            process['checklist_id'],
+                            process['name'],
+                            process.get('prerun')
+                        )
+                        instance_mapping[response_id] = result['id']
+                        self.stats['responses_migrated'] += 1
+                        logger.info(f"    Created process for response {response_id[:8]}")
+                    except Exception as e:
+                        logger.error(f"    Failed to create process: {e}")
+                        self.stats['errors'].append(f"Response migration: {e}")
 
                     # Add delay to avoid rate limits
                     if idx % 10 == 0:

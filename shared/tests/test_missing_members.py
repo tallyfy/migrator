@@ -350,7 +350,8 @@ class TestSomebodyWhoFilledInAForm:
     def test_is_no_guest_in_a_dry_run(self, vendor, switches, settings, tallyfy, tmp_path):
         tallyfy.takes_any_template = True
         start(vendor, tallyfy, tmp_path, SWITCH, *switches, RESPONDENTS=ANSWERS, **settings)
-        assert newest_report(tmp_path)['statistics']['users_migrated'] == 1
+        statistics = newest_report(tmp_path)['statistics']
+        assert (statistics['users_migrated'], statistics['responses_migrated']) == (1, 3)
         for path in ('checklists', 'guests', 'runs', 'users/invite'):
             assert posted(tallyfy, f'{INSIDE}/{path}') == []
 
@@ -376,10 +377,11 @@ def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
     ]
 
 
-def test_typeform_reports_a_process_it_could_not_create(tallyfy, tmp_path):
+@pytest.mark.parametrize('vendor', ['typeform', 'surveymonkey'])
+def test_a_process_that_was_not_created_is_an_error(vendor, tallyfy, tmp_path):
     tallyfy.takes_any_template = True
     tallyfy.refusal = 422, {'message': 'The given data was invalid.'}
-    start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
+    start(vendor, tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
     report = newest_report(tmp_path)
     assert report['statistics']['responses_migrated'] == 0
     assert len(report['errors']) == 1

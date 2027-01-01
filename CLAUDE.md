@@ -318,8 +318,10 @@ account becomes `admin`. Somebody who owns or manages one workspace, board or pr
 Somebody who only filled in a form becomes a guest, and only once that form is a template in
 Tallyfy.
 
-`shared/tests/test_missing_members.py` runs each of these migrations against a local server,
-and `shared/tests/test_start_scripts.py` runs each `migrate.sh`.
+`shared/tests/test_missing_members.py` runs each of these migrations against a local server.
+`shared/tests/test_start_scripts.py` runs each `migrate.sh`, and
+`shared/tests/test_source_people.py` checks that a source client reads every page of its
+people.
 
 ## Tallyfy API Contract: CREATING form fields on a template
 

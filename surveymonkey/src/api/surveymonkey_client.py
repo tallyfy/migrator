@@ -137,11 +137,11 @@ class SurveyMonkeyClient:
 
     def get_groups(self) -> Dict[str, Any]:
         """Get groups/teams"""
-        return self._make_request('GET', '/groups')
+        return {'data': self._paginate('/groups')}
 
     def get_group_members(self, group_id: str) -> Dict[str, Any]:
         """Get members of a group"""
-        return self._make_request('GET', f'/groups/{group_id}/members')
+        return {'data': self._paginate(f'/groups/{group_id}/members')}
 
     # Discovery
     def discover_account(self) -> Dict[str, Any]:

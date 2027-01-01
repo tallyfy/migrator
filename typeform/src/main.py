@@ -177,13 +177,11 @@ class TypeformMigrator:
             except Exception as e:
                 logger.warning(f"Could not fetch themes: {e}")
             
-            # Get workspace members (for first workspace)
-            if discovery['workspaces']:
-                workspace_id = discovery['workspaces'][0]['id']
-                logger.info(f"Fetching members for workspace {workspace_id}...")
-                members = self.typeform.get_workspace_members(workspace_id)
-                discovery['workspace_members'] = members
-                logger.info(f"Found {len(members)} workspace members")
+            # Get the members of each workspace
+            for workspace in discovery['workspaces']:
+                logger.info(f"Fetching members for workspace {workspace['id']}...")
+                discovery['workspace_members'].extend(self.typeform.get_workspace_members(workspace['id']))
+            logger.info(f"Found {len(discovery['workspace_members'])} workspace members")
             
             # Get all forms
             logger.info("Fetching forms...")
@@ -272,13 +270,13 @@ class TypeformMigrator:
                 )
                 if member_id:
                     user_mapping[user['email']] = member_id
-                    self.stats['users_migrated'] += 1
                 
             except Exception as e:
                 logger.error(f"Failed to migrate user {member.get('email')}: {e}")
                 self.stats['errors'].append(f"User migration: {e}")
                 continue
         
+        self.stats['users_migrated'] = len(user_mapping)
         logger.info(f"\nUser migration complete: {len(user_mapping)} users mapped")
         
         # Save checkpoint

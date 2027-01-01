@@ -68,16 +68,23 @@ class TypeformClient:
     # Workspaces
     def get_workspaces(self) -> Dict[str, Any]:
         """Get all workspaces"""
-        return self._make_request('GET', '/workspaces')
+        items = []
+        page = 1
+        
+        while True:
+            response = self._make_request('GET', '/workspaces', params={'page': page, 'page_size': 200})
+            items.extend(response.get('items', []))
+            if page >= response.get('page_count', 1):
+                return {'items': items}
+            page += 1
     
     def get_workspace(self, workspace_id: str) -> Dict[str, Any]:
         """Get workspace details"""
         return self._make_request('GET', f'/workspaces/{workspace_id}')
     
     def get_workspace_members(self, workspace_id: str) -> List[Dict[str, Any]]:
-        """Get workspace members"""
-        response = self._make_request('GET', f'/workspaces/{workspace_id}/members')
-        return response.get('items', [])
+        """Get workspace members, which Typeform gives as a part of the workspace"""
+        return self.get_workspace(workspace_id).get('members', [])
     
     # Themes
     def get_themes(self) -> Dict[str, Any]:
