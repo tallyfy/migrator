@@ -13,12 +13,27 @@ NC='\033[0m' # No Color
 
 # Default values
 CONFIG_FILE=".env"
-DRY_RUN=${DRY_RUN:-false}
-INVITE_MISSING_MEMBERS=false
 REPORT_ONLY=false
 INSTANCE_LIMIT=100
 RESUME=false
 VERBOSE=false
+
+# Find the configuration file
+previous=""
+for typed in "$@"; do
+    case $previous in
+        -c|--config) CONFIG_FILE="$typed" ;;
+    esac
+    previous="$typed"
+done
+
+source "$(dirname "${BASH_SOURCE[0]}")/../shared/switches.sh"
+read_switches "$CONFIG_FILE" "$@"
+
+# Load it before the switches are read, so that a line in it can't undo one
+if [ -f "$CONFIG_FILE" ]; then
+    source "$CONFIG_FILE"
+fi
 
 # Function to print colored output
 print_color() {
@@ -66,15 +81,9 @@ EOF
 while [[ $# -gt 0 ]]; do
     case $1 in
         -c|--config)
-            CONFIG_FILE="$2"
             shift 2
             ;;
-        -d|--dry-run)
-            DRY_RUN=true
-            shift
-            ;;
-        --invite-missing-members)
-            INVITE_MISSING_MEMBERS=true
+        -d|--dry-run|--invite-missing-members)
             shift
             ;;
         -r|--report-only)
@@ -111,9 +120,6 @@ if [ ! -f "$CONFIG_FILE" ]; then
     print_color $YELLOW "Please copy .env.example to $CONFIG_FILE and configure it"
     exit 1
 fi
-
-# Load configuration
-source "$CONFIG_FILE"
 
 # Validate required environment variables
 required_vars=(
@@ -153,7 +159,6 @@ CONFIG_JSON=$(cat <<EOF
         "api_token": "$TALLYFY_API_TOKEN",
         "organization_id": "$TALLYFY_ORGANIZATION_ID"
     },
-    "dry_run": $DRY_RUN,
     "report_only": $REPORT_ONLY,
     "instance_limit": $INSTANCE_LIMIT
 }
@@ -174,14 +179,14 @@ echo ""
 print_color $YELLOW "Configuration:"
 echo "  Kissflow Subdomain: $KISSFLOW_SUBDOMAIN"
 echo "  Tallyfy Organization: $TALLYFY_ORGANIZATION_ID"
-echo "  Dry Run: $DRY_RUN"
+echo "  Dry Run: ${DRY_RUN_SWITCH:-no}"
 echo "  Report Only: $REPORT_ONLY"
 echo "  Instance Limit: $INSTANCE_LIMIT"
 echo "  Resume: $RESUME"
 echo ""
 
 # Confirm before proceeding (unless dry run or report only)
-if [ "$DRY_RUN" = false ] && [ "$REPORT_ONLY" = false ]; then
+if [ -z "$DRY_RUN_SWITCH" ] && [ "$REPORT_ONLY" = false ]; then
     print_color $YELLOW "⚠️  WARNING: This will migrate data to Tallyfy"
     read -p "Are you sure you want to proceed? (yes/no): " confirm
     if [ "$confirm" != "yes" ]; then
@@ -221,15 +226,7 @@ mkdir -p reports
 LOG_FILE="logs/migration_$(date +%Y%m%d_%H%M%S).log"
 
 # Build command
-CMD="python3 src/main.py --config $CONFIG_TEMP"
-
-if [ "$DRY_RUN" = true ]; then
-    CMD="$CMD --dry-run"
-fi
-
-if [ "$INVITE_MISSING_MEMBERS" = true ]; then
-    CMD="$CMD --invite-missing-members"
-fi
+CMD="python3 src/main.py --config $CONFIG_TEMP $DRY_RUN_SWITCH $INVITE_SWITCH"
 
 if [ "$REPORT_ONLY" = true ]; then
     CMD="$CMD --report-only"

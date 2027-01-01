@@ -32,7 +32,7 @@ from src.utils.logger_config import setup_logger
 # surveymonkey vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
 
 logger = setup_logger(__name__)
 
@@ -632,7 +632,7 @@ def main():
         'tallyfy_api_key': os.getenv('TALLYFY_API_KEY'),
         'tallyfy_org_id': os.getenv('TALLYFY_ORG_ID'),
         'anthropic_api_key': os.getenv('ANTHROPIC_API_KEY'),
-        'dry_run': args.dry_run or os.getenv('DRY_RUN', 'false').lower() == 'true',
+        'dry_run': args.dry_run or dry_run_is_set(),
         'invite_missing_members': args.invite_missing_members,
         'max_responses_per_survey': int(os.getenv('MAX_RESPONSES_PER_SURVEY', '50'))
     }

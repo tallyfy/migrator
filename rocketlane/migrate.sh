@@ -16,9 +16,10 @@ NC='\033[0m' # No Color
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
+source "$SCRIPT_DIR/../shared/switches.sh"
+read_switches .env "$@"
+
 # Default values
-DRY_RUN=${DRY_RUN:-false}
-INVITE_MISSING_MEMBERS=false
 RESUME=false
 READINESS_CHECK=false
 VERBOSE=false
@@ -63,12 +64,7 @@ usage() {
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --dry-run)
-            DRY_RUN=true
-            shift
-            ;;
-        --invite-missing-members)
-            INVITE_MISSING_MEMBERS=true
+        --dry-run|--invite-missing-members)
             shift
             ;;
         --resume)
@@ -242,15 +238,10 @@ run_migration() {
     echo -e "${BLUE}Starting RocketLane to Tallyfy migration...${NC}"
     
     # Build command
-    CMD="python3 src/main.py"
+    CMD="python3 src/main.py $DRY_RUN_SWITCH $INVITE_SWITCH"
     
-    if [ "$DRY_RUN" = true ]; then
-        CMD="$CMD --dry-run"
+    if [ -n "$DRY_RUN_SWITCH" ]; then
         echo -e "${YELLOW}Running in DRY RUN mode - no changes will be made${NC}"
-    fi
-    
-    if [ "$INVITE_MISSING_MEMBERS" = true ]; then
-        CMD="$CMD --invite-missing-members"
     fi
     
     if [ "$RESUME" = true ]; then

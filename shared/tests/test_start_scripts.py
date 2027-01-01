@@ -20,7 +20,7 @@ STARTED_BY_SCRIPT = [vendor for vendor, script in SCRIPTS.items() if os.path.get
 FUNCTIONS = """
 python3() {
     case "$*" in
-        *main*) echo "DRY_RUN=$(printenv DRY_RUN) $*" >> calls ;;
+        *main*) echo "$*" >> calls ;;
         *) echo "Python 3.12" ;;
     esac
 }
@@ -38,21 +38,50 @@ SETTINGS = [
 ANSWERS = {'kissflow': 'yes\n', 'monday': '1\n', 'pipefy': 'y', 'process-street': 'yes\n'}
 
 
-def call(vendor, folder, *switches, **settings):
-    """Runs the script and returns the one call of the migrator."""
-    shutil.copy(SCRIPTS[vendor], folder)
-    (folder / 'venv' / 'bin').mkdir(parents=True)
-    (folder / 'venv' / 'bin' / 'activate').touch()
-    (folder / 'functions').write_text(FUNCTIONS)
-    (folder / '.env').write_text(''.join(f'{name}=work\n' for name in SETTINGS))
+# A dry run from one place, and what the other place says about it.
+DRY_RUNS = [
+    (['--dry-run'], '', {}),
+    (['--dry-run'], 'DRY_RUN=false', {}),
+    (['--dry-run'], '', {'DRY_RUN': 'false'}),
+    ([], 'DRY_RUN=true', {}),
+    ([], 'DRY_RUN=True', {}),
+    ([], 'DRY_RUN=1', {}),
+    ([], 'DRY_RUN=yes', {}),
+    ([], 'export DRY_RUN="TRUE"', {}),
+    ([], 'DRY_RUN=true', {'DRY_RUN': 'false'}),
+    ([], '', {'DRY_RUN': 'true'}),
+    ([], '', {'DRY_RUN': 'True'}),
+    ([], '', {'DRY_RUN': '1'}),
+    ([], 'DRY_RUN=false', {'DRY_RUN': 'TRUE'}),
+]
+REAL_RUNS = [
+    ('', {}),
+    ('DRY_RUN=', {}),
+    ('DRY_RUN=false', {}),
+    ('DRY_RUN=0', {}),
+    ('# DRY_RUN=true', {}),
+    ('', {'DRY_RUN': ''}),
+    ('', {'DRY_RUN': 'false'}),
+]
+
+
+def call(vendor, folder, *switches, line='', **settings):
+    """Runs the script with one more line in its .env and returns the one call of the migrator."""
+    shutil.copytree(os.path.join(REPO_ROOT, 'shared'), folder / 'shared', ignore=shutil.ignore_patterns('*.py*', 'tests'))
+    home = folder / vendor
+    (home / 'venv' / 'bin').mkdir(parents=True)
+    (home / 'venv' / 'bin' / 'activate').touch()
+    shutil.copy(SCRIPTS[vendor], home)
+    (home / 'functions').write_text(FUNCTIONS)
+    (home / '.env').write_text(''.join(f'{name}=work\n' for name in SETTINGS) + line + '\n')
     run = subprocess.run(
-        ['bash', 'migrate.sh', *switches], cwd=folder, input=ANSWERS.get(vendor, ''), capture_output=True, text=True,
+        ['bash', 'migrate.sh', *switches], cwd=home, input=ANSWERS.get(vendor, ''), capture_output=True, text=True,
         env={**os.environ, 'BASH_ENV': 'functions', 'CONFIG_FILE': '.env', **settings}, timeout=60,
     )
     assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
-    calls = (folder / 'calls').read_text().splitlines()
+    calls = (home / 'calls').read_text().splitlines()
     assert len(calls) == 1
-    return calls[0]
+    return calls[0].split()
 
 
 def test_the_scripts_are_found():
@@ -62,12 +91,25 @@ def test_the_scripts_are_found():
 @pytest.mark.parametrize('vendor', STARTED_BY_SCRIPT)
 class TestStartScript:
 
-    def test_invites_nobody_by_itself(self, vendor, tmp_path):
-        assert SWITCH not in call(vendor, tmp_path)
+    @pytest.mark.parametrize('line, settings', [
+        ('', {}),
+        ('INVITE_MISSING_MEMBERS=true', {}),
+        ('', {'INVITE_MISSING_MEMBERS': 'true'}),
+    ])
+    def test_invites_only_when_the_switch_is_typed(self, vendor, line, settings, tmp_path):
+        assert SWITCH not in call(vendor, tmp_path, line=line, **settings)
 
-    def test_hands_the_switch_on(self, vendor, tmp_path):
-        assert call(vendor, tmp_path, SWITCH).count(SWITCH) == 1
+    @pytest.mark.parametrize('line, settings', REAL_RUNS)
+    def test_hands_the_typed_switch_on(self, vendor, line, settings, tmp_path):
+        handed_on = call(vendor, tmp_path, SWITCH, line=line, **settings)
+        assert handed_on.count(SWITCH) == 1
+        assert '--dry-run' not in handed_on
 
-    def test_a_dry_run_stays_one(self, vendor, tmp_path):
-        handed_on = call(vendor, tmp_path, SWITCH, DRY_RUN='true')
-        assert '--dry-run' in handed_on or handed_on.startswith('DRY_RUN=true ')
+    @pytest.mark.parametrize('switches, line, settings', DRY_RUNS)
+    def test_a_dry_run_stays_one(self, vendor, switches, line, settings, tmp_path):
+        assert '--dry-run' in call(vendor, tmp_path, SWITCH, *switches, line=line, **settings)
+
+    def test_a_report_stays_one(self, vendor, tmp_path):
+        if vendor == 'monday':
+            pytest.skip('its report is a choice in the menu')
+        assert '--report-only' in call(vendor, tmp_path, SWITCH, '--report-only', line='REPORT_ONLY=false')

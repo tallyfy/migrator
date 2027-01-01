@@ -302,8 +302,13 @@ in the report. Somebody without an id gets no mapping, so the tasks stay unassig
 The API adds a member in one way, `POST /organizations/{org}/users/invite`, and that sends
 the person an email. Only the helper calls it, and only with `--invite-missing-members`.
 The eight migrators that look up people have this switch, and it is off by default. The
-other nine don't look up people, so they don't have it. A dry run sends no invitation, and
-`DRY_RUN=true` in the environment counts as one.
+other nine don't look up people, so they don't have it. A dry run sends no invitation.
+
+Each `migrate.sh` of these migrators reads both switches with `shared/switches.sh`. The
+invitation switch counts only when it is typed. A dry run counts when `--dry-run` is typed,
+or when `DRY_RUN` is `true`, `1` or `yes` in the environment or in the `.env`. One of these
+is enough, and nothing turns it off again. When you start python directly, `DRY_RUN` is only
+sure to hold back the invitations, so type `--dry-run` there.
 
 The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
 role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source

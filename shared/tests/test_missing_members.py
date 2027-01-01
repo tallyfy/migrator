@@ -345,6 +345,15 @@ class TestSomebodyWhoFilledInAForm:
         assert len(posted(tallyfy, f'{INSIDE}/checklists')) == 1
         assert posted(tallyfy, f'{INSIDE}/guests') == []
 
+    @pytest.mark.parametrize('switches, settings', [(['--dry-run'], {}), ([], {'DRY_RUN': 'Yes'})],
+                             ids=['switch', 'setting'])
+    def test_is_no_guest_in_a_dry_run(self, vendor, switches, settings, tallyfy, tmp_path):
+        tallyfy.takes_any_template = True
+        start(vendor, tallyfy, tmp_path, SWITCH, *switches, RESPONDENTS=ANSWERS, **settings)
+        assert newest_report(tmp_path)['statistics']['users_migrated'] == 1
+        for path in ('checklists', 'guests', 'runs', 'users/invite'):
+            assert posted(tallyfy, f'{INSIDE}/{path}') == []
+
 
 def test_typeform_reports_a_template_that_tallyfy_refuses(tallyfy, tmp_path):
     start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
@@ -461,6 +470,15 @@ class TestMissingMembers:
         people = MissingMembers(send, invite=True)
         people.member_id('bo@example.com', 'Bo', '', 'member')
         assert people.missing[0]['note'] == 'The invitation failed: The last name field is required.'
+
+    @pytest.mark.parametrize('setting, invited', [
+        ('true', 0), ('True', 0), ('TRUE', 0), ('1', 0), ('yes', 0), (' true ', 0),
+        ('', 1), ('false', 1), ('0', 1), ('no', 1),
+    ])
+    def test_invites_nobody_when_dry_run_is_set(self, setting, invited, send, tallyfy, monkeypatch):
+        monkeypatch.setenv('DRY_RUN', setting)
+        MissingMembers(send, invite=True).member_id('bo@example.com', 'Bo', 'New', 'member')
+        assert len(posted(tallyfy, f'{INSIDE}/users/invite')) == invited
 
     def test_names_who_was_invited_in_the_log(self, send, caplog):
         caplog.set_level('INFO')

@@ -44,15 +44,22 @@ def add_invite_switch(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def dry_run_is_set() -> bool:
+    """Whether DRY_RUN in the environment asks for a dry run.
+
+    An email can't be taken back, so 1 and yes count as well as true.
+    """
+    return os.getenv('DRY_RUN', '').strip().lower() in ('true', '1', 'yes')
+
+
 class MissingMembers:
     """Finds the members a migration needs, and keeps a list of the people who are missing."""
 
     def __init__(self, send: Send, invite: bool = False, dry_run: bool = False):
         self._send = send
         self._invite = invite
-        # An email can't be taken back, so DRY_RUN=true holds the invitations back in
-        # every migrator, also where the rest of the migration only knows --dry-run.
-        self._dry_run = dry_run or os.getenv('DRY_RUN', '').lower() == 'true'
+        # Also in a migrator that only knows --dry-run.
+        self._dry_run = dry_run or dry_run_is_set()
         self._team: Set[str] = set()
         self.missing: List[Dict[str, str]] = []
         self.invited: List[Dict[str, str]] = []

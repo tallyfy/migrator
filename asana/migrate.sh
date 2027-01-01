@@ -75,9 +75,6 @@ check_prerequisites() {
     fi
     print_color "$GREEN" "✅ Configuration file found"
     
-    # Load environment variables
-    export $(cat .env | grep -v '^#' | xargs)
-    
     # Validate required environment variables
     if [ -z "$ASANA_ACCESS_TOKEN" ]; then
         print_color "$RED" "❌ ASANA_ACCESS_TOKEN not set in .env"
@@ -112,9 +109,10 @@ run_readiness_check() {
     fi
 }
 
-# Parse command line arguments
-DRY_RUN=${DRY_RUN:-false}
-INVITE_MISSING_MEMBERS=false
+source "$SCRIPT_DIR/../shared/switches.sh"
+read_switches .env "$@"
+
+# Default values
 RESUME=false
 REPORT_ONLY=false
 READINESS_CHECK=false
@@ -122,14 +120,15 @@ PHASES=""
 LOG_LEVEL="INFO"
 VERBOSE=false
 
+# Load environment variables before the switches are read, so that a line in .env can't undo one
+if [ -f ".env" ]; then
+    export $(cat .env | grep -v '^#' | xargs)
+fi
+
+# Parse command line arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --dry-run)
-            DRY_RUN=true
-            shift
-            ;;
-        --invite-missing-members)
-            INVITE_MISSING_MEMBERS=true
+        --dry-run|--invite-missing-members)
             shift
             ;;
         --resume)
@@ -200,7 +199,7 @@ main() {
     fi
     
     # Show migration mode
-    if [ "$DRY_RUN" = true ]; then
+    if [ -n "$DRY_RUN_SWITCH" ]; then
         print_color "$YELLOW" "🔍 Running in DRY RUN mode - no changes will be made"
     elif [ "$REPORT_ONLY" = true ]; then
         print_color "$YELLOW" "📊 Running in REPORT ONLY mode"
@@ -211,15 +210,7 @@ main() {
     fi
     
     # Build command
-    CMD="python3 src/main.py --log-level $LOG_LEVEL"
-    
-    if [ "$DRY_RUN" = true ]; then
-        CMD="$CMD --dry-run"
-    fi
-    
-    if [ "$INVITE_MISSING_MEMBERS" = true ]; then
-        CMD="$CMD --invite-missing-members"
-    fi
+    CMD="python3 src/main.py --log-level $LOG_LEVEL $DRY_RUN_SWITCH $INVITE_SWITCH"
     
     if [ "$RESUME" = true ]; then
         CMD="$CMD --resume"

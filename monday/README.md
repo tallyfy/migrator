@@ -107,6 +107,9 @@ RETRY_DELAY=5
 ```bash
 chmod +x migrate.sh
 ./migrate.sh
+
+# Dry run, whatever you choose in the menu
+./migrate.sh --dry-run
 ```
 
 ### Option 2: Direct Python Execution
