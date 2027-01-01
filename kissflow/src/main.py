@@ -730,6 +730,10 @@ class KissflowMigrator:
             f.write("-" * 40 + "\n")
             f.write(json.dumps(self.missing_members.report(), indent=2))
             
+            f.write("\n\nINCOMPLETE TEMPLATES\n")
+            f.write("-" * 40 + "\n")
+            f.write(json.dumps({'incomplete_templates': self.tallyfy_client.incomplete_templates}, indent=2))
+
             if self.stats['errors']:
                 f.write("\n\nERRORS ENCOUNTERED\n")
                 f.write("-" * 40 + "\n")

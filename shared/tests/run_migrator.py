@@ -148,11 +148,21 @@ SOURCES = {
     'asana': ('AsanaClient', {
         'get_workspaces': [{'gid': 'w1', 'name': 'Work'}],
         'get_users': ASANA_PEOPLE,
+        'get_projects': [{'gid': 'p1', 'name': 'Onboarding'}],
+        'get_project_details': {'gid': 'p1', 'name': 'Onboarding', 'layout': 'list', 'team': {}},
+        'get_tasks': [
+            {'gid': 't1', 'name': 'Order a laptop', 'due_on': '2026-10-01', 'subtasks': [{'gid': '7', 'name': 'Ask IT'}]},
+            {'gid': 't2', 'name': 'Meet the team', 'approval_status': 'pending'},
+        ],
     }),
     'kissflow': ('KissflowClient', {
         'test_connection': {'Name': 'Work'},
         'get_users': KISSFLOW_PEOPLE,
+        'get_datasets': [{'Id': 'd1', 'Name': 'Suppliers'}],
         'get_processes': [{'Id': 'p1', 'Name': 'Purchase'}],
+        'get_process_fields': [{'Id': 'f1', 'Name': 'Amount', 'Type': 'number'}],
+        'get_process_workflow': {'Steps': [
+            {'Id': 's1', 'Name': 'Ask', 'Type': 'task', 'Fields': ['f1'], 'SLA': 24}, {'Id': 's2', 'Name': 'Agree', 'Type': 'approval'}]},
         'get_process_instances': [{'Id': 'i1', 'Type': 'process', 'ProcessId': 'p1'}],
         'get_boards': [{'Id': 'b1', 'Name': 'Sales'}],
         'get_board_items': [{'Id': 'i2', 'Type': 'board', 'BoardId': 'b1'}],

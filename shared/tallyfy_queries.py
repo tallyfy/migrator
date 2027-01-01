@@ -8,6 +8,8 @@ it takes the path inside the organization and the body, and returns the answer.
 
 from typing import Any, Callable, Dict, List, Optional
 
+import requests
+
 Send = Callable[[str, Dict[str, Any]], Dict[str, Any]]
 
 ROWS_PER_PAGE = 100
@@ -42,3 +44,13 @@ def member_by_email(send: Send, email: Optional[str]) -> Optional[Dict[str, Any]
         'page_size': 1,
     })['data']
     return rows[0] if rows else None
+
+
+def refusal_reason(error: requests.RequestException) -> str:
+    """What the API said, or the error itself when it gave no answer."""
+    try:
+        answer = error.response.json()
+        errors = [text for texts in answer.get('errors', {}).values() for text in texts]
+        return ' '.join(errors) or answer['message']
+    except (AttributeError, KeyError, ValueError):
+        return str(error)

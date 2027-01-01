@@ -755,6 +755,7 @@ class MondayMigrator:
                 }
             },
             **self.missing_members.report(),
+            'incomplete_templates': self.tallyfy.incomplete_templates,
             'validation': validation_results,
             'errors': [],
             'id_mappings': self.id_mapper.get_all_mappings() if not self.dry_run else {}

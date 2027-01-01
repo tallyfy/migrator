@@ -513,7 +513,7 @@ class TestStepCaptureWireContract:
     def test_posts_to_the_route_nested_under_both_ids(self, vendor):
         client_cls, client = build_client(vendor)
 
-        with patch.object(client_cls, '_make_request', return_value={}) as request:
+        with patch.object(client_cls, '_make_request', return_value={'data': {}}) as request:
             client.create_step_capture('chk_1', 'step_9', {'label': 'Notes', 'type': 'textarea'})
 
         method, endpoint = request.call_args.args[:2]
@@ -527,7 +527,7 @@ class TestStepCaptureWireContract:
     def test_body_satisfies_create_capture_request(self, vendor):
         client_cls, client = build_client(vendor)
 
-        with patch.object(client_cls, '_make_request', return_value={}) as request:
+        with patch.object(client_cls, '_make_request', return_value={'data': {}}) as request:
             client.create_step_capture(
                 'chk_1', 'step_9',
                 {'label': 'Plan', 'type': 'select',
@@ -546,7 +546,7 @@ class TestStepCaptureWireContract:
     def test_missing_ids_raise_before_any_request(self, vendor):
         client_cls, client = build_client(vendor)
 
-        with patch.object(client_cls, '_make_request', return_value={}) as request:
+        with patch.object(client_cls, '_make_request', return_value={'data': {}}) as request:
             with pytest.raises(ValueError):
                 client.create_step_capture('', 'step_9', {'label': 'X'})
             with pytest.raises(ValueError):

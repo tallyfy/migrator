@@ -256,6 +256,9 @@ def normalize_capture(capture: Dict[str, Any], position: Optional[int] = None) -
 
     normalized = dict(capture)
 
+    # Tallyfy gives a new field its id, and refuses one that it doesn't know.
+    normalized.pop('id', None)
+
     # ``type`` -> ``field_type``, honouring aliases such as select -> dropdown.
     raw_type = normalized.pop('type', None)
     field_type = normalized.get('field_type', raw_type)

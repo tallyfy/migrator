@@ -23,6 +23,7 @@ from shared.capture_shapes import normalize_captures
 from shared.missing_members import MissingMembers
 from shared.organization_id import require_organization_id
 from shared.tallyfy_queries import row_count
+from shared.templates import post_template
 
 
 logger = logging.getLogger(__name__)
@@ -156,7 +157,7 @@ class TallyfyClient:
         """
         data = {
             'id': self._generate_id('chk'),
-            'title': name[:250],  # Max 250 chars
+            'title': name,
             'summary': description[:2000],  # Max 2000 chars
             'organization_id': self.organization_id,
             'status': 'active',
@@ -169,7 +170,7 @@ class TallyfyClient:
         if prerun:
             data['prerun'] = self.build_prerun_fields(prerun)
 
-        checklist = self._make_request('POST', '/checklists', json=data)['data']
+        checklist = post_template(self._query, data)
         
         # Add steps if provided
         if steps:

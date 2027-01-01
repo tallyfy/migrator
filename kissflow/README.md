@@ -103,6 +103,10 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ./migrate.sh --invite-missing-members
 ```
 
+### A template with a step that Tallyfy refused
+
+The migration creates a template and then its steps, one by one. When Tallyfy refuses a step, the template stays without it. The migration doesn't count that template as migrated and starts no process from it. The report names the template, the step and the reason under `incomplete_templates`. Look at the template in Tallyfy, and delete it before you run the migration again. Otherwise you have it twice.
+
 ## 🏗️ Architecture
 
 ### Migration Phases

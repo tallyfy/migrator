@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 
-from shared.tallyfy_queries import Send, member_by_email
+from shared.tallyfy_queries import Send, member_by_email, refusal_reason
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +101,7 @@ class MissingMembers:
             try:
                 invited_id = self._invite_person(email, first_name, last_name, tallyfy_role)
             except requests.RequestException as error:
-                notes.append(f'The invitation failed: {_reason(error)}')
+                notes.append(f'The invitation failed: {refusal_reason(error)}')
 
         person = {
             'name': f'{first_name or ""} {last_name or ""}'.strip(),
@@ -169,13 +169,3 @@ def _tallyfy_role(role: Optional[str]) -> Optional[str]:
     """The role in Tallyfy for a role of the source system, or None when it has no match."""
     name = (role or 'member').lower().replace(' ', '_')
     return next((tallyfy_role for tallyfy_role, names in ROLES.items() if name in names), None)
-
-
-def _reason(error: requests.RequestException) -> str:
-    """What the API said, or the error itself when it gave no answer."""
-    try:
-        answer = error.response.json()
-        errors = [text for texts in answer.get('errors', {}).values() for text in texts]
-        return ' '.join(errors) or answer['message']
-    except (AttributeError, KeyError, ValueError):
-        return str(error)

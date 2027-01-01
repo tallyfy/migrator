@@ -122,6 +122,21 @@ keying by it returns 201 with `prerun: {}` and every value lost.
 Pass `strict=True` on live paths. A dropped key is invisible -- the launch still returns
 201 -- so a silent encoder is silent data loss.
 
+### Creating a template
+
+Every client creates a template with `post_template()` from `shared/templates.py`. Tallyfy
+refuses a template without a `title` or a `type`, and the function sets both. It sends
+`procedure` as the type, cuts a title at 250 characters, and sends a `description` as
+`summary`, which is the API's name for it. Don't send an `id` for a new form field. Tallyfy
+gives a field its id, and refuses one that it doesn't know.
+
+Tallyfy answers with the new template, step or field inside `data`. Read the id there,
+because the next request needs it. `steps` in the body of a template are ignored, so each
+step needs its own request. asana, kissflow and monday make a template and its steps with
+`post_template_with_steps()`. When Tallyfy refuses a step, the other steps are still sent.
+The template then counts as failed, no process starts from it, and the report names the step
+and the reason under `incomplete_templates`. bpmn doesn't send its steps yet (#30).
+
 ### Kick-off field creation (fixed 2026-07; read this before touching a client)
 
 Kick-off fields are created by attaching a `prerun` array to the checklist **create

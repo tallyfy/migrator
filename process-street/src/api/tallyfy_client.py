@@ -25,6 +25,7 @@ sys.path.insert(
 from shared.capture_shapes import normalize_capture, normalize_captures
 from shared.missing_members import MissingMembers
 from shared.tallyfy_queries import all_rows, member_by_email
+from shared.templates import post_template
 
 logger = logging.getLogger(__name__)
 
@@ -295,7 +296,7 @@ class TallyfyClient:
         if 'is_template' not in checklist_data:
             checklist_data['is_template'] = True
         
-        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/checklists', json=checklist_data)
+        result = post_template(self._query, checklist_data)
         
         self.stats['data_imported'].setdefault('checklists', 0)
         self.stats['data_imported']['checklists'] += 1
@@ -334,7 +335,7 @@ class TallyfyClient:
         if 'position' not in step_data:
             step_data['position'] = 0
         
-        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/checklists/{checklist_id}/steps', json=step_data)
+        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/checklists/{checklist_id}/steps', json=step_data)['data']
         
         self.stats['data_imported'].setdefault('steps', 0)
         self.stats['data_imported']['steps'] += 1
@@ -487,7 +488,7 @@ class TallyfyClient:
             'POST',
             f'/checklists/{checklist_id}/steps/{step_id}/captures',
             json=payload,
-        )
+        )['data']
 
         self.stats['data_imported'].setdefault('captures', 0)
         self.stats['data_imported']['captures'] += 1

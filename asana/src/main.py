@@ -721,6 +721,7 @@ class AsanaMigrationOrchestrator:
             'workspace_gid': self.workspace_gid,
             'results': results,
             **self.missing_members.report(),
+            'incomplete_templates': self.tallyfy_client.incomplete_templates,
             'validation': self.validator.generate_validation_report(),
             'statistics': self.checkpoint_manager.get_run_statistics(),
             'mappings': self.id_mapper.get_statistics()
