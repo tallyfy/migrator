@@ -110,9 +110,9 @@ class TallyfyClient:
         response.raise_for_status()
         return response.json()
 
-    def missing_members(self, invite: bool) -> MissingMembers:
+    def missing_members(self, invite: bool, dry_run: bool) -> MissingMembers:
         """Finds the members of a migration, and lists or invites the people who are missing."""
-        return MissingMembers(self._query, invite)
+        return MissingMembers(self._query, invite, dry_run)
     
     def test_connection(self) -> Dict[str, Any]:
         """Test API connectivity.

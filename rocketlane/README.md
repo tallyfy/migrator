@@ -139,7 +139,7 @@ Continues from last checkpoint if migration was interrupted.
 
 ### People who are not in Tallyfy yet
 
-The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in RocketLane and role for Tallyfy. Only an administrator of the whole RocketLane account gets the role `admin`. Their tasks stay unassigned.
 
 A dry run gives you the same list, so you can invite those people before the real run.
 

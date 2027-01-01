@@ -15,13 +15,6 @@ class UserTransformer:
 
     def __init__(self):
         """Initialize user transformer"""
-        self.role_mapping = {
-            'admin': 'admin',
-            'power': 'admin',
-            'full': 'member',
-            'viewer': 'guest',
-            'respondent': 'guest'
-        }
         logger.info("SurveyMonkey user transformer initialized")
 
     def transform(self, member: Dict[str, Any]) -> Dict[str, Any]:
@@ -30,21 +23,18 @@ class UserTransformer:
         # Extract member details
         email = member.get('email', '')
         name = member.get('username', member.get('name', ''))
-        role = (member.get('type') or member.get('role') or 'viewer').lower()
+        role = member.get('type') or member.get('role')
 
         # SurveyMonkey user info from /users/me or group members
         if not name and email:
             name = email.split('@')[0].replace('.', ' ').title()
-
-        # Map role
-        tallyfy_role = self.role_mapping.get(role, role)
 
         # Create user object
         user = {
             'email': email,
             'first_name': self._extract_first_name(name),
             'last_name': self._extract_last_name(name),
-            'role': tallyfy_role,
+            'role': role,
             'metadata': {
                 'source': 'surveymonkey',
                 'surveymonkey_user_id': member.get('id'),
@@ -60,7 +50,7 @@ class UserTransformer:
         user['status'] = 'active' if status == 'active' else 'inactive'
 
         # Add permissions based on role
-        user['permissions'] = self._get_permissions(role)
+        user['permissions'] = self._get_permissions((role or 'viewer').lower())
 
         return user
 

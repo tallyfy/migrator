@@ -89,7 +89,7 @@ class AsanaMigrationOrchestrator:
             Migration results
         """
         dry_run = dry_run or report_only
-        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members and not dry_run)
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
 
         try:
             # Initialize migration

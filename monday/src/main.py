@@ -47,7 +47,7 @@ class MondayMigrator:
         self.tallyfy = tallyfy_client
         self.dry_run = dry_run
         self.report_only = report_only
-        self.missing_members = tallyfy_client.missing_members(invite_missing_members and not dry_run)
+        self.missing_members = tallyfy_client.missing_members(invite_missing_members, dry_run)
         
         # Initialize components
         self.board_transformer = BoardTransformer()
@@ -182,10 +182,9 @@ class MondayMigrator:
             # Get workspaces
             if workspace_ids:
                 logger.info(f"Fetching {len(workspace_ids)} specified workspaces...")
-                for ws_id in workspace_ids:
-                    workspace = self.monday.get_workspace(ws_id)
-                    if workspace:
-                        discovery['workspaces'].append(workspace)
+                discovery['workspaces'] = [
+                    workspace for workspace in self.monday.get_workspaces() if str(workspace['id']) in workspace_ids
+                ]
             else:
                 logger.info("Fetching all workspaces...")
                 discovery['workspaces'] = self.monday.get_workspaces()
@@ -195,18 +194,15 @@ class MondayMigrator:
             # Get boards
             if board_ids:
                 logger.info(f"Fetching {len(board_ids)} specified boards...")
-                for board_id in board_ids:
-                    board = self.monday.get_board(board_id, include_columns=True)
-                    if board:
-                        discovery['boards'].append(board)
+                discovery['boards'] = [
+                    board for board in self.monday.get_boards(limit=sys.maxsize) if str(board['id']) in board_ids
+                ]
             else:
                 logger.info("Fetching all boards...")
                 for workspace in discovery['workspaces']:
-                    ws_boards = self.monday.get_boards(
-                        workspace_id=workspace.get('id'),
-                        include_columns=True
+                    discovery['boards'].extend(
+                        self.monday.get_boards(workspace_id=workspace.get('id'), limit=sys.maxsize)
                     )
-                    discovery['boards'].extend(ws_boards)
             
             logger.info(f"Found {len(discovery['boards'])} boards")
             
@@ -222,12 +218,7 @@ class MondayMigrator:
             total_items = 0
             for board in discovery['boards']:
                 board_id = board.get('id')
-                items = self.monday.get_items(
-                    board_id=board_id,
-                    include_column_values=True,
-                    include_subitems=True,
-                    include_updates=True
-                )
+                items = list(self.monday.get_board_items(board_id, limit=sys.maxsize))
                 
                 # Add board reference to items
                 for item in items:

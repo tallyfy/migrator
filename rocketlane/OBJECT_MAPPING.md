@@ -32,8 +32,8 @@ This document provides exhaustive mapping between RocketLane and Tallyfy objects
 | user.email | member.email | Direct | Primary identifier |
 | user.first_name | member.firstname | Direct | Given name |
 | user.last_name | member.lastname | Direct | Family name |
-| user.role | member.role | Mapped | admin→admin, manager→admin, member→member |
-| user.permissions[] | member.role | Analysis | Elevated permissions → admin |
+| user.role | member.role | Mapped | admin→admin, manager→standard, member→standard |
+| user.permissions[] | - | Not used | A permission gives no role |
 | user.department | member.metadata.department | Direct | Department info |
 | user.job_title | member.metadata.title | Direct | Job title |
 | user.skills[] | member.metadata.skills | Array | Skill tags |

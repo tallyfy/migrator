@@ -9,25 +9,6 @@ logger = logging.getLogger(__name__)
 class UserTransformer:
     """Transform Monday.com users, teams, and permissions to Tallyfy."""
     
-    # Monday.com user types to Tallyfy roles mapping
-    ROLE_MAPPING = {
-        # Monday.com admins
-        'admin': 'admin',
-        
-        # Regular members
-        'member': 'member',
-        'team_member': 'member',
-        'user': 'member',
-        
-        # View-only users
-        'viewer': 'light',
-        'view_only': 'light',
-        
-        # Guest users
-        'guest': 'light',
-        'external': 'light'
-    }
-    
     def __init__(self):
         self.transformed_users = {}
         self.transformed_teams = {}
@@ -49,8 +30,8 @@ class UserTransformer:
         # skip below, so user migration silently produced nothing.
         email = monday_user.get('email') or ''
 
-        # Determine role based on Monday.com permissions
-        tallyfy_role = self._determine_role(monday_user)
+        # Monday.com gives the role as switches
+        role = self._determine_role(monday_user)
         
         # Extract name parts
         name = (monday_user.get('name') or '').strip()
@@ -62,7 +43,7 @@ class UserTransformer:
             "text": email.lower(),
             'firstname': first_name,
             'lastname': last_name,
-            'role': tallyfy_role,
+            'role': role,
             'active': monday_user.get('enabled', True),
             'title': monday_user.get('title', ''),
             'phone': monday_user.get('phone', ''),
@@ -83,7 +64,7 @@ class UserTransformer:
         self.transformed_users[user_id] = tallyfy_member
         self.user_mapping[user_id] = email
         
-        logger.info(f"Transformed user '{name}' ({email}) to role '{tallyfy_role}'")
+        logger.info(f"Transformed user '{name}' ({email}) with role '{role}'")
         
         return tallyfy_member
     
@@ -135,13 +116,13 @@ class UserTransformer:
         return tallyfy_group
     
     def _determine_role(self, user: Dict[str, Any]) -> str:
-        """Determine Tallyfy role based on Monday.com user attributes.
+        """Name the role that Monday.com gives this user.
         
         Args:
             user: Monday.com user object
             
         Returns:
-            Tallyfy role string
+            admin, viewer, guest or member
         """
         # Admin users
         if user.get('is_admin'):
@@ -149,11 +130,11 @@ class UserTransformer:
         
         # View-only users
         if user.get('is_view_only'):
-            return 'light'
+            return 'viewer'
         
         # Guest users
         if user.get('is_guest'):
-            return 'light'
+            return 'guest'
         
         # Default to member
         return 'member'

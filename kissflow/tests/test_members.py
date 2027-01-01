@@ -4,6 +4,8 @@ import os
 import sys
 from unittest.mock import MagicMock
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.main import KissflowMigrator
@@ -16,9 +18,10 @@ def tallyfy(path, body):
     return {'data': [{'id': '41'}] if body['filter']['value'].lower() == 'ada@example.com' else []}
 
 
-def test_only_a_member_is_mapped():
+@pytest.mark.parametrize('dry_run, stored', [(False, [('user', 'k1', '41')]), (True, [])])
+def test_only_a_member_is_mapped(dry_run, stored):
     migration = object.__new__(KissflowMigrator)
-    migration.dry_run = False
+    migration.dry_run = dry_run
     migration.stats = {'users': {'total': 2, 'migrated': 0, 'failed': 0}}
     migration.user_transformer = UserTransformer()
     for part in ('tallyfy_client', 'id_mapper', 'error_handler'):
@@ -32,4 +35,5 @@ def test_only_a_member_is_mapped():
     ])
 
     assert mapping == {'k1': '41'}
+    assert [c.args for c in migration.id_mapper.add_mapping.call_args_list] == stored
     assert [person['name'] for person in migration.missing_members.missing] == ['Bo New']

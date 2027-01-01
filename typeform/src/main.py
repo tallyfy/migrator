@@ -71,7 +71,7 @@ class TypeformMigrator:
         self.kickoff_fields = KickoffFieldCache(self.tallyfy)
         self.user_transformer = UserTransformer()
         self.missing_members = self.tallyfy.missing_members(
-            config.get('invite_missing_members', False) and not self.dry_run
+            config.get('invite_missing_members', False), self.dry_run
         )
         
         # Initialize utilities
@@ -111,6 +111,7 @@ class TypeformMigrator:
             
             # Phase 3: Templates (Forms)
             template_mapping = self.phase3_templates(discovery_data)
+            self.create_guests(discovery_data, template_mapping)
             
             # Phase 4: Instances (Responses)
             instance_mapping = self.phase4_instances(discovery_data, template_mapping)
@@ -278,32 +279,6 @@ class TypeformMigrator:
                 self.stats['errors'].append(f"User migration: {e}")
                 continue
         
-        # Somebody who only filled in a form becomes a guest, never a member
-        logger.info("\nExtracting respondent users from form responses...")
-        all_responses = []
-        for form in discovery_data.get('forms', [])[:5]:  # Sample first 5 forms
-            try:
-                responses = self.typeform.get_responses(form['id'], page_size=100)
-                all_responses.extend(responses.get('items', []))
-            except Exception as e:
-                logger.warning(f"Could not extract respondents from form {form['id']}: {e}")
-        
-        respondent_users = self.user_transformer.extract_respondent_users(all_responses)
-        logger.info(f"Found {len(respondent_users)} unique respondents")
-        
-        for user in respondent_users:
-            if user['email'] in user_mapping or self.missing_members.is_missing(user['email']):
-                continue
-            if self.dry_run:
-                user_mapping[user['email']] = f"dry_run_guest_{len(user_mapping)}"
-                continue
-            try:
-                result = self.tallyfy.create_guest(user['email'], f"{user['first_name']} {user['last_name']}".strip())
-                user_mapping[user['email']] = result['id']
-                logger.info(f"  ✓ Created guest: {user['email']}")
-            except Exception as e:
-                logger.warning(f"Could not create guest user {user['email']}: {e}")
-        
         logger.info(f"\nUser migration complete: {len(user_mapping)} users mapped")
         
         # Save checkpoint
@@ -388,6 +363,30 @@ class TypeformMigrator:
         
         return template_mapping
     
+    def create_guests(self, discovery_data: Dict[str, Any], template_mapping: Dict[str, str]):
+        """Somebody who only filled in a form becomes a guest, if that form is a template now"""
+        logger.info("\nExtracting respondent users from form responses...")
+        forms = [form for form in discovery_data.get('forms', []) if form.get('id') in template_mapping]
+        all_responses = []
+        for form in forms[:5]:  # Sample first 5 forms
+            try:
+                responses = self.typeform.get_responses(form['id'], page_size=100)
+                all_responses.extend(responses.get('items', []))
+            except Exception as e:
+                logger.warning(f"Could not extract respondents from form {form['id']}: {e}")
+        
+        respondent_users = self.user_transformer.extract_respondent_users(all_responses)
+        logger.info(f"Found {len(respondent_users)} unique respondents")
+        
+        for user in respondent_users:
+            if self.dry_run or self.missing_members.knows(user['email']):
+                continue
+            try:
+                self.tallyfy.create_guest(user['email'], f"{user['first_name']} {user['last_name']}".strip())
+                logger.info(f"  ✓ Created guest: {user['email']}")
+            except Exception as e:
+                logger.warning(f"Could not create guest user {user['email']}: {e}")
+    
     def phase4_instances(self, discovery_data: Dict[str, Any], 
                         template_mapping: Dict[str, str]) -> Dict[str, str]:
         """Phase 4: Migrate form responses as instances"""
@@ -432,6 +431,11 @@ class TypeformMigrator:
                 
                 logger.info(f"  - Found {len(response_items)} responses")
                 
+                if self.dry_run:
+                    logger.info(f"    [DRY RUN] Would create {len(response_items)} processes")
+                    self.stats['responses_migrated'] += len(response_items)
+                    continue
+                
                 # Kick-off field definitions for the target template. Without
                 # them every prerun value is discarded by the API, so a failure
                 # here must skip the form rather than launch empty processes.
@@ -439,41 +443,25 @@ class TypeformMigrator:
                     kickoff_fields = self.kickoff_fields.require(blueprint_id)
                 except KickoffFieldError as e:
                     logger.error(f"  - Cannot migrate responses for {form_title}: {e}")
+                    self.stats['errors'].append(f"Response migration: {e}")
                     continue
 
-                # Transform responses
-                processes = self.instance_transformer.transform_batch(
-                    response_items,
-                    blueprint_id,
-                    form,
-                    kickoff_fields
-                )
-                
-                # Create processes in Tallyfy
-                for idx, process in enumerate(processes):
-                    response_id = response_items[idx].get('response_id', f"response_{idx}")
-                    
-                    if not self.dry_run:
-                        try:
-                            # create_run takes discrete arguments, not the whole
-                            # transformed process dict.
-                            result = self.tallyfy.create_run(
-                                checklist_id=process['checklist_id'],
-                                name=process['name'],
-                                prerun_data=process.get('prerun', {})
-                            )
-                            
-                            if result:
-                                instance_mapping[response_id] = result['id']
-                                self.stats['responses_migrated'] += 1
-                                logger.info(f"    ✓ Created process for response {response_id[:8]}")
-                        except Exception as e:
-                            logger.error(f"    ✗ Failed to create process: {e}")
-                            self.stats['errors'].append(f"Process creation: {e}")
-                    else:
-                        instance_mapping[response_id] = f"dry_run_instance_{len(instance_mapping)}"
+                # Create a process for each response
+                for idx, response in enumerate(response_items):
+                    response_id = response.get('response_id', f"response_{idx}")
+                    try:
+                        process = self.instance_transformer.transform(response, blueprint_id, form, kickoff_fields)
+                        created = self.tallyfy.create_run(
+                            checklist_id=process['checklist_id'],
+                            name=process['name'],
+                            prerun_data=process['prerun']
+                        )
+                        instance_mapping[response_id] = created['id']
                         self.stats['responses_migrated'] += 1
-                        logger.info(f"    [DRY RUN] Would create process for response {response_id[:8]}")
+                        logger.info(f"    ✓ Created process for response {response_id[:8]}")
+                    except Exception as e:
+                        logger.error(f"    ✗ Failed to migrate response {response_id[:8]}: {e}")
+                        self.stats['errors'].append(f"Response migration: {e}")
                     
                     # Add delay to avoid rate limits
                     if idx % 10 == 0:

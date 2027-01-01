@@ -117,7 +117,7 @@ class RocketLaneMigrationOrchestrator:
             phases: Specific phases to run (None for all)
             invite_missing_members: Invite the people who are not in Tallyfy yet
         """
-        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members and not dry_run)
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
 
         logger.info("=" * 80)
         logger.info("Starting RocketLane to Tallyfy Migration")
@@ -195,6 +195,7 @@ class RocketLaneMigrationOrchestrator:
             logger.error(f"Phase {phase} failed: {e}")
             results[phase] = {'error': str(e)}
             if not os.getenv('CONTINUE_ON_ERROR', 'false').lower() == 'true':
+                self._generate_report(results, dry_run)
                 raise
         
         # Generate final report

@@ -7,6 +7,7 @@ in its report and sends nobody an email, unless --invite-missing-members is set.
 """
 
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -55,7 +56,11 @@ class Tallyfy(BaseHTTPRequestHandler):
         self._answer(*actions.get(self.path, lambda body: (404, {}))(body))
 
     def _create_template(self, body):
-        fields = [{**field, 'id': f'f{number}'} for number, field in enumerate(body['prerun'])]
+        missing = [name for name in ('title', 'type') if not body.get(name)]
+        if missing and not self.server.takes_any_template:
+            return 422, {'message': 'The given data was invalid.', 'errors': {
+                name: [f'The {name} field is required.'] for name in missing}}
+        fields = [{**field, 'id': f'f{number}'} for number, field in enumerate(body.get('prerun', []))]
         self.server.template = {'id': 'c1', 'title': body['title'], 'prerun': fields}
         return 201, {'data': self.server.template}
 
@@ -103,7 +108,7 @@ class Tallyfy(BaseHTTPRequestHandler):
 def tallyfy():
     server = HTTPServer(('127.0.0.1', 0), Tallyfy)
     server.members = [{'id': '41', 'email': 'ada@example.com'}]
-    server.requests, server.refusal, server.template = [], None, None
+    server.requests, server.refusal, server.template, server.takes_any_template = [], None, None, False
     server.url = f'http://127.0.0.1:{server.server_port}'
     thread = threading.Thread(target=server.serve_forever, args=(0.01,))
     thread.start()
@@ -141,11 +146,9 @@ def posted(tallyfy, path):
 
 def expected_role(vendor, name):
     """The role each made-up person has, by its name in Tallyfy."""
-    if vendor == 'asana':  # the people Asana answers carry no role
-        return 'standard'
-    if name == 'Dee Nomail':  # no role at all, so each migrator's own default
-        return 'light' if vendor in ('typeform', 'surveymonkey') else 'standard'
-    return {'Bo New': 'admin', 'Cy Guest': 'light'}.get(name, 'standard')
+    if name == 'Bo New':  # an owner of one workspace in Typeform, and without a role in SurveyMonkey
+        return 'standard' if vendor in ('asana', 'typeform', 'surveymonkey') else 'admin'
+    return 'light' if name == 'Cy Guest' and vendor != 'asana' else 'standard'
 
 
 def has_left(vendor):
@@ -176,7 +179,7 @@ class TestMissingPeople:
         assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
 
         missing, invited = people_in_report(tmp_path)
-        assert list(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
+        assert sorted(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
         assert invited == {}
         assert missing['Bo New']['email'] == 'bo@example.com'
         assert missing['Dee Nomail']['email'] == ''
@@ -184,11 +187,14 @@ class TestMissingPeople:
             assert person['role'] == expected_role(vendor, name)
         assert len(tallyfy.members) == 1
 
-    def test_nothing_is_sent_but_lookups(self, vendor, tallyfy, tmp_path):
+    def test_nothing_is_made(self, vendor, tallyfy, tmp_path):
         start(vendor, tallyfy, tmp_path)
         sent = {where for method, where, body in tallyfy.requests if method == 'POST'}
         assert f'{INSIDE}/users/query' in sent
-        assert sent <= {f'{INSIDE}/{name}/query' for name in ('users', 'checklists', 'runs')} | {'/oauth/token'}
+        # No template is made either: Tallyfy refuses one without a type.
+        assert sent <= {f'{INSIDE}/{name}/query' for name in ('users', 'checklists', 'runs')} | {
+            '/oauth/token', f'{INSIDE}/checklists'}
+        assert tallyfy.template is None
 
     def test_are_invited_once_when_the_switch_is_set(self, vendor, tallyfy, tmp_path):
         for folder in (tmp_path / 'first', tmp_path / 'second'):
@@ -197,19 +203,22 @@ class TestMissingPeople:
             assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
             missing, _ = people_in_report(folder)
             # Nobody is invited without an address, or after leaving.
-            assert list(missing) == ['Dee Nomail'] + has_left(vendor)
+            assert sorted(missing) == ['Dee Nomail'] + has_left(vendor)
 
         invitations = posted(tallyfy, f'{INSIDE}/users/invite')
-        assert [(i['first_name'], i['last_name'], i['email'], i['role']) for i in invitations] == [
+        assert sorted((i['first_name'], i['last_name'], i['email'], i['role']) for i in invitations) == [
             ('Bo', 'New', 'bo@example.com', expected_role(vendor, 'Bo New')),
             ('Cy', 'Guest', 'cy@example.com', expected_role(vendor, 'Cy Guest')),
         ]
-        assert [m['email'] for m in tallyfy.members] == ['ada@example.com', 'bo@example.com', 'cy@example.com']
+        assert sorted(m['email'] for m in tallyfy.members) == ['ada@example.com', 'bo@example.com', 'cy@example.com']
 
-    def test_a_dry_run_lists_them_and_invites_nobody(self, vendor, tallyfy, tmp_path):
-        start(vendor, tallyfy, tmp_path, SWITCH, '--dry-run')
+    @pytest.mark.parametrize('switches, settings', [(['--dry-run'], {}), ([], {'DRY_RUN': 'true'})],
+                             ids=['switch', 'setting'])
+    def test_a_dry_run_lists_them_and_invites_nobody(self, vendor, switches, settings, tallyfy, tmp_path):
+        start(vendor, tallyfy, tmp_path, SWITCH, *switches, **settings)
         missing, invited = people_in_report(tmp_path)
-        assert list(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
+        assert 'this is a dry run' in missing['Bo New']['note']
+        assert sorted(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
         assert invited == {}
         assert posted(tallyfy, f'{INSIDE}/users/invite') == []
 
@@ -222,13 +231,69 @@ class TestMissingPeople:
         run = start(vendor, tallyfy, tmp_path, SWITCH)
         assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
         missing, invited = people_in_report(tmp_path)
-        assert list(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
+        assert sorted(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
         assert refusal[1]['message'] in missing['Bo New']['note']
         assert invited == {}
 
     def test_the_help_says_that_each_person_gets_an_email(self, vendor, tallyfy, tmp_path):
         text = ' '.join(start(vendor, tallyfy, tmp_path, '--help').stdout.split())
         assert SWITCH in text and 'each of them gets an email' in text.lower()
+
+
+# What each source system says of a person, and the role that person may get in Tallyfy.
+@pytest.mark.parametrize('vendor, people', [
+    ('asana', [({}, 'member', 'standard')]),
+    ('kissflow', [
+        ({'Role': 'super_admin'}, 'super_admin', 'admin'),
+        ({'Role': 'Admin'}, 'Admin', 'admin'),
+        ({'Role': 'member', 'IsSuperAdmin': True}, 'super_admin', 'admin'),
+        ({'Role': 'developer', 'IsDeveloper': True}, 'developer', 'standard'),
+        ({'Role': 'process_admin', 'IsProcessAdmin': True}, 'process_admin', 'standard'),
+        ({'Role': 'board_admin', 'IsBoardAdmin': True}, 'board_admin', 'standard'),
+        ({'Role': 'member', 'Permissions': ['create_process', 'create_board', 'create_app']}, 'member', 'standard'),
+        ({'Role': 'viewer', 'IsAppAdmin': True, 'Permissions': ['create_process']}, 'viewer', 'light'),
+        ({'Role': 'light_user'}, 'light_user', 'light'),
+    ]),
+    ('monday', [
+        ({'is_admin': True}, 'admin', 'admin'), ({}, 'member', 'standard'),
+        ({'is_view_only': True}, 'viewer', 'light'), ({'is_guest': True}, 'guest', 'light'),
+    ]),
+    ('pipefy', [
+        ({'role': 'admin'}, 'admin', 'admin'), ({'role': 'normal'}, 'normal', 'standard'),
+        ({'role': 'member'}, 'member', 'standard'), ({'role': 'guest'}, 'guest', 'light'),
+    ]),
+    ('process-street', [
+        ({'role': 'Admin'}, 'Admin', 'admin'), ({'role': 'Manager'}, 'Manager', 'standard'),
+        ({'role': 'Standard'}, 'Standard', 'standard'), ({'role': 'Guest'}, 'Guest', 'light'),
+        ({'role': 'Anonymous Guest'}, 'Anonymous Guest', 'light'), ({'role': 'ReadOnly'}, 'ReadOnly', 'light'),
+    ]),
+    ('rocketlane', [
+        ({'role': 'administrator'}, 'administrator', 'admin'), ({'role': 'manager'}, 'manager', 'standard'),
+        ({'role': 'owner'}, 'owner', 'standard'), ({'role': 'team_lead'}, 'team_lead', 'standard'),
+        ({'role': 'member', 'permissions': ['manage_projects', 'manage_users']}, 'member', 'standard'),
+        ({'role': 'readonly', 'permissions': ['manage_billing']}, 'readonly', 'light'),
+    ]),
+    ('surveymonkey', [
+        ({'type': 'account_owner'}, 'account_owner', 'admin'), ({'type': 'admin'}, 'admin', 'admin'),
+        ({'type': 'regular'}, 'regular', 'standard'), ({'type': 'power'}, 'power', 'standard'),
+        ({'type': 'full'}, 'full', 'standard'), ({'type': 'viewer'}, 'viewer', 'light'),
+    ]),
+    ('typeform', [
+        ({'role': 'admin'}, 'workspace_admin', 'standard'), ({'role': 'owner'}, 'owner', 'standard'),
+        ({'role': 'contributor'}, 'contributor', 'standard'), ({'role': 'viewer'}, 'viewer', 'light'),
+    ]),
+], ids=MIGRATORS)
+def test_only_an_administrator_of_the_account_is_an_admin(vendor, people, tallyfy, tmp_path):
+    source = [
+        {**dict.fromkeys(('id', 'Id', 'gid', 'user_id'), str(number)), 'name': 'A person', 'username': 'A person',
+         **dict.fromkeys(('email', 'Email'), f'{number}@example.com'), **person}
+        for number, (person, _, _) in enumerate(people)
+    ]
+    start(vendor, tallyfy, tmp_path, PEOPLE=json.dumps(source))
+    given = {person['email']: person for person in newest_report(tmp_path)['missing_members']}
+    for number, (_, source_role, role) in enumerate(people):
+        person = given[f'{number}@example.com']
+        assert (person['source_role'], person['role']) == (source_role, role)
 
 
 def test_only_a_member_is_mapped(tallyfy, tmp_path):
@@ -259,29 +324,53 @@ def test_a_resumed_run_finds_somebody_who_was_invited_meanwhile(vendor, tallyfy,
     run = start(vendor, tallyfy, tmp_path, '--resume')
     assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
     missing, _ = people_in_report(tmp_path)
-    assert list(missing) == ['Cy Guest', 'Dee Nomail'] + has_left(vendor)
+    assert sorted(missing) == ['Cy Guest', 'Dee Nomail'] + has_left(vendor)
+
+
+# Zoe is in no team, she only filled in a form. Ada and Bo are in the team and filled it in too.
+ANSWERS = json.dumps(['zoe@example.com', 'Ada@example.com', ' bo@example.com'])
 
 
 @pytest.mark.parametrize('vendor', ['typeform', 'surveymonkey'])
-def test_somebody_who_filled_in_a_form_is_a_guest(vendor, tallyfy, tmp_path):
-    start(vendor, tallyfy, tmp_path, SWITCH, RESPONSES='1')
-    assert [guest['email'] for guest in posted(tallyfy, f'{INSIDE}/guests')] == ['zoe@example.com']
-    assert 'zoe@example.com' not in [i['email'] for i in posted(tallyfy, f'{INSIDE}/users/invite')]
+class TestSomebodyWhoFilledInAForm:
+
+    def test_is_a_guest_once_the_form_is_a_template(self, vendor, tallyfy, tmp_path):
+        tallyfy.takes_any_template = True
+        start(vendor, tallyfy, tmp_path, SWITCH, RESPONDENTS=ANSWERS)
+        assert [guest['email'] for guest in posted(tallyfy, f'{INSIDE}/guests')] == ['zoe@example.com']
+        assert 'zoe@example.com' not in [i['email'] for i in posted(tallyfy, f'{INSIDE}/users/invite')]
+
+    def test_is_no_guest_when_tallyfy_refused_the_template(self, vendor, tallyfy, tmp_path):
+        start(vendor, tallyfy, tmp_path, RESPONDENTS=ANSWERS)
+        assert len(posted(tallyfy, f'{INSIDE}/checklists')) == 1
+        assert posted(tallyfy, f'{INSIDE}/guests') == []
 
 
-def test_typeform_goes_on_to_its_forms(tallyfy, tmp_path):
-    run = start('typeform', tallyfy, tmp_path, RESPONSES='1')
+def test_typeform_reports_a_template_that_tallyfy_refuses(tallyfy, tmp_path):
+    start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
+    report = newest_report(tmp_path)
+    assert (report['status'], len(report['errors'])) == ('completed_with_errors', 1)
+    assert posted(tallyfy, f'{INSIDE}/runs') == []
+
+
+# Tallyfy refuses the templates of today, because they have no type. In the next two
+# tests it takes them, which shows the steps that come after.
+def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
+    tallyfy.takes_any_template = True
+    run = start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
     assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
     assert newest_report(tmp_path)['errors'] == []
     assert [template['title'] for template in posted(tallyfy, f'{INSIDE}/checklists')] == ['Contact']
     assert [(process['checklist_id'], process['prerun']) for process in posted(tallyfy, f'{INSIDE}/runs')] == [
-        ('c1', {'f0': 'zoe@example.com'}),
+        ('c1', {'f0': 'zoe@example.com', 'f1': [
+            {'id': 1, 'text': 'Red', 'selected': True}, {'id': 3, 'text': 'Blue', 'selected': True}]}),
     ]
 
 
 def test_typeform_reports_a_process_it_could_not_create(tallyfy, tmp_path):
+    tallyfy.takes_any_template = True
     tallyfy.refusal = 422, {'message': 'The given data was invalid.'}
-    start('typeform', tallyfy, tmp_path, RESPONSES='1')
+    start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
     report = newest_report(tmp_path)
     assert report['statistics']['responses_migrated'] == 0
     assert len(report['errors']) == 1
@@ -291,7 +380,43 @@ def test_rocketlane_reports_how_many_items_failed(tallyfy, tmp_path):
     start('rocketlane', tallyfy, tmp_path)
     report = newest_report(tmp_path)
     assert report['phases']['users_customers']['customers']['failed'] == 1
-    assert report['statistics']['errors'] == 1
+    assert report['phases']['templates']['templates']['failed'] == 1
+    assert report['statistics']['errors'] == 2
+
+
+@pytest.mark.parametrize('choice, workspaces, boards', [
+    ([], 2, 2), (['--workspace-ids', 'w2'], 1, 1), (['--board-ids', 'b1'], 2, 1), (['--board-ids', 'b9'], 2, 0),
+])
+def test_monday_finds_the_boards_that_were_asked_for(choice, workspaces, boards, tallyfy, tmp_path):
+    start('monday', tallyfy, tmp_path, *choice)
+    discovered = newest_report(tmp_path)['summary']['discovered']
+    assert (discovered['workspaces'], discovered['boards']) == (workspaces, boards)
+
+
+@pytest.mark.parametrize('vendor', ['rocketlane', 'surveymonkey', 'typeform'])
+def test_a_client_reads_what_tallyfy_made(vendor, tallyfy):
+    """Tallyfy answers with the new object inside `data`. The steps need the id of the template."""
+    tallyfy.takes_any_template = True
+    path = os.path.join(REPO_ROOT, vendor, 'src', 'api', 'tallyfy_client.py')
+    spec = importlib.util.spec_from_file_location(f'{vendor}_client', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    client = module.TallyfyClient('key', ORG, tallyfy.url)
+
+    assert client.create_checklist('Contact', steps=[{'name': 'Read it'}])['id'] == 'c1'
+    assert [step['title'] for step in posted(tallyfy, f'{INSIDE}/checklists/c1/steps')] == ['Read it']
+    assert client.create_run('c1', 'First')['id'] == 'r1'
+    assert client.create_guest('zoe@example.com', 'Zoe')['id'] == 1
+
+
+@pytest.mark.parametrize('goes_on, code', [('false', 1), ('true', 0)])
+def test_rocketlane_reports_a_phase_that_stopped_and_who_was_invited(goes_on, code, tallyfy, tmp_path):
+    run = start('rocketlane', tallyfy, tmp_path, SWITCH, TEMPLATE_BATCH_SIZE='none', CONTINUE_ON_ERROR=goes_on)
+    assert run.returncode == code
+    report = newest_report(tmp_path)
+    assert 'none' in report['phases']['templates']['error']
+    assert report['statistics']['errors'] == 2  # The phase, and the customer without an id.
+    assert [person['name'] for person in report['invited_members']] == ['Bo New', 'Cy Guest']
 
 
 class TestMissingMembers:
@@ -306,30 +431,41 @@ class TestMissingMembers:
         return send
 
     @pytest.mark.parametrize('role, expected', [
-        ('owner', 'admin'), ('Admin', 'admin'), ('member', 'standard'), ('standard', 'standard'),
+        ('Super Admin', 'admin'), ('Admin', 'admin'), ('owner', 'standard'), ('member', 'standard'),
         ('normal', 'standard'), ('light', 'light'), ('guest', 'light'),
     ])
     def test_gives_each_role_its_name_in_tallyfy(self, role, expected, send):
         people = MissingMembers(send)
         assert people.member_id('bo@example.com', 'Bo', 'New', role) is None
-        assert people.missing == [{'name': 'Bo New', 'email': 'bo@example.com', 'role': expected, 'note': ''}]
+        assert people.missing == [
+            {'name': 'Bo New', 'email': 'bo@example.com', 'source_role': role, 'role': expected, 'note': ''}]
 
     def test_gives_the_lowest_role_when_there_is_no_match_and_says_so(self, send):
         people = MissingMembers(send)
         people.member_id('bo@example.com', 'Bo', 'New', 'billing')
-        assert people.missing[0]['role'] == 'light'
-        assert "'billing'" in people.missing[0]['note']
+        assert (people.missing[0]['source_role'], people.missing[0]['role']) == ('billing', 'light')
+        assert 'no such role' in people.missing[0]['note']
 
     def test_lists_a_person_once(self, send):
         people = MissingMembers(send)
-        for email in ('bo@example.com', 'Bo@example.com'):
+        for email in (' bo@example.com', 'Bo@example.com', 'bo@example.com '):
             people.member_id(email, 'Bo', 'New', 'member')
-        assert len(people.missing) == 1
+        assert [person['email'] for person in people.missing] == ['bo@example.com']
+
+    def test_finds_a_member_whose_address_has_a_space(self, send):
+        people = MissingMembers(send)
+        assert people.member_id('ada@example.com ', 'Ada', 'Old', 'member') == '41'
+        assert people.missing == []
 
     def test_says_what_the_invitation_lacks(self, send):
         people = MissingMembers(send, invite=True)
         people.member_id('bo@example.com', 'Bo', '', 'member')
         assert people.missing[0]['note'] == 'The invitation failed: The last name field is required.'
+
+    def test_names_who_was_invited_in_the_log(self, send, caplog):
+        caplog.set_level('INFO')
+        MissingMembers(send, invite=True).member_id('bo@example.com', 'Bo', 'New', 'member')
+        assert 'Invited to Tallyfy: Bo New, bo@example.com, standard.' in caplog.messages
 
     def test_an_invitation_whose_answer_got_lost_still_counts(self, send, tallyfy):
         def send_and_lose_the_answer(path, body):

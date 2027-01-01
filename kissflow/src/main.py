@@ -63,7 +63,7 @@ class KissflowMigrator:
             organization_id=config['tallyfy']['organization_id']
         )
         self.missing_members = self.tallyfy_client.missing_members(
-            config.get('invite_missing_members', False) and not self.dry_run
+            config.get('invite_missing_members', False), self.dry_run
         )
         
         # Initialize transformers
@@ -273,17 +273,13 @@ class KissflowMigrator:
         
         # Get process instances
         for process in discovery_data['processes'][:5]:  # Sample first 5 processes
-            instances = self.kissflow_client.get_process_instances(
-                process['Id'], limit=instance_limit
-            )
-            discovery_data['instances'].extend(instances)
+            instances = self.kissflow_client.get_process_instances(process['Id'])
+            discovery_data['instances'].extend(instances[:instance_limit])
         
         # Get board cards
         for board in discovery_data['boards'][:5]:  # Sample first 5 boards
-            cards = self.kissflow_client.get_board_cards(
-                board['Id'], limit=instance_limit
-            )
-            discovery_data['instances'].extend(cards)
+            cards = self.kissflow_client.get_board_items(board['Id'])
+            discovery_data['instances'].extend(cards[:instance_limit])
         
         self.stats['instances']['total'] = len(discovery_data['instances'])
         logger.info(f"Found {len(discovery_data['instances'])} running instances (sample)")

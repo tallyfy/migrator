@@ -64,12 +64,12 @@ class TestUserTransformer(unittest.TestCase):
         })
         self.assertEqual(result['role'], 'member')
 
-    def test_a_guest_workspace_membership_maps_to_light(self):
+    def test_a_guest_workspace_membership_makes_a_guest(self):
         result = self.transformer.transform_user(
             {'gid': '123', 'name': 'Jane Doe', 'email': 'jane@example.com'},
             workspace_membership={'is_guest': True},
         )
-        self.assertEqual(result['role'], 'light')
+        self.assertEqual(result['role'], 'guest')
 
     def test_the_source_gid_is_retained_for_mapping(self):
         result = self.transformer.transform_user({

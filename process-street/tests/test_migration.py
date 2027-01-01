@@ -70,7 +70,7 @@ class TestUserTransformer(unittest.TestCase):
         })
         self.assertEqual(result['first_name'], 'Jane')
         self.assertEqual(result['last_name'], 'Doe')
-        self.assertEqual(result['role'], 'admin')
+        self.assertEqual(result['role'], 'Admin')
 
     def test_the_snake_case_name_spelling_is_also_accepted(self):
         """The transformer reads firstName or first_name; both appear in the wild."""

@@ -13,17 +13,6 @@ logger = logging.getLogger(__name__)
 class UserTransformer(BaseTransformer):
     """Transform Process Street users to Tallyfy format"""
     
-    # Role mapping from Process Street to Tallyfy
-    ROLE_MAPPING = {
-        'Admin': 'admin',
-        'Manager': 'admin',
-        'Member': 'member',
-        'Guest': 'light',
-        'Anonymous Guest': 'guest',
-        'Standard': 'member',
-        'ReadOnly': 'light'
-    }
-    
     def transform(self, ps_user: Dict[str, Any]) -> Dict[str, Any]:
         """
         Transform Process Street user to Tallyfy user
@@ -46,7 +35,7 @@ class UserTransformer(BaseTransformer):
             'email': email,
             'first_name': ps_user.get('firstName', ps_user.get('first_name', '')),
             'last_name': ps_user.get('lastName', ps_user.get('last_name', '')),
-            'role': self._map_role(ps_user.get('role') or 'Member'),
+            'role': ps_user.get('role'),
             'is_active': ps_user.get('active', True),
             'timezone': ps_user.get('timezone', 'UTC'),
             # A second "text" key sat here and, being later in the literal, silently
@@ -76,18 +65,6 @@ class UserTransformer(BaseTransformer):
         logger.debug(f"Transformed user: {email} ({ps_id})")
         
         return tallyfy_user
-    
-    def _map_role(self, ps_role: str) -> str:
-        """
-        Map Process Street role to Tallyfy role
-        
-        Args:
-            ps_role: Process Street role name
-            
-        Returns:
-            Tallyfy role name, or the Process Street one when it has no match
-        """
-        return self.ROLE_MAPPING.get(ps_role, ps_role)
     
     def _transform_preferences(self, ps_preferences: Dict[str, Any]) -> Dict[str, Any]:
         """

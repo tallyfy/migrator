@@ -4,6 +4,8 @@ import os
 import sys
 from unittest.mock import MagicMock
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.main import MigrationOrchestrator
@@ -16,7 +18,8 @@ def tallyfy(path, body):
     return {'data': [{'id': '41'}] if body['filter']['value'].lower() == 'ada@example.com' else []}
 
 
-def test_only_a_member_is_mapped():
+@pytest.mark.parametrize('dry_run, mapped', [(False, [('p1', '41', 'user')]), (True, [])])
+def test_only_a_member_is_mapped(dry_run, mapped):
     migration = object.__new__(MigrationOrchestrator)
     migration.missing_members = MissingMembers(tallyfy)
     migration.ps_client = MagicMock()
@@ -29,7 +32,7 @@ def test_only_a_member_is_mapped():
     migration.progress = MagicMock()
     migration.progress.track.side_effect = lambda people, description: people
 
-    migration._phase_users(dry_run=False)
+    migration._phase_users(dry_run=dry_run)
 
-    assert [c.args for c in migration.id_mapper.add_mapping.call_args_list] == [('p1', '41', 'user')]
+    assert [c.args for c in migration.id_mapper.add_mapping.call_args_list] == mapped
     assert [person['name'] for person in migration.missing_members.missing] == ['Bo New']

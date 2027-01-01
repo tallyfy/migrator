@@ -39,7 +39,7 @@
 |--------------|--------------|---------------|
 | **Super Admin** | Admin | Full system access |
 | **Admin** | Admin | Organization management |
-| **Developer** | Admin | Treated as admin in Tallyfy |
+| **Developer** | Member | Standard user |
 | **Process Admin** | Member | Standard user with process rights |
 | **Board Admin** | Member | Standard user with board rights |
 | **App Admin** | Member | Standard user with app rights |

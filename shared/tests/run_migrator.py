@@ -8,10 +8,12 @@ real account is ever touched. Files are written in the working directory.
 """
 
 import importlib
+import inspect
 import json
 import os
 import sys
 import time
+from datetime import datetime
 from urllib.parse import urlsplit
 
 import requests
@@ -77,15 +79,38 @@ SURVEYMONKEY_PEOPLE = [
     {'id': '5', 'username': 'Eve Gone', 'email': 'eve@example.com', 'type': 'full', 'status': 'inactive'},
 ]
 
-# Zoe only filled in a form. She is in no team. With RESPONSES=1 the source has her answer.
+PEOPLE = {
+    'asana': ASANA_PEOPLE, 'kissflow': KISSFLOW_PEOPLE, 'monday': MONDAY_PEOPLE, 'pipefy': PIPEFY_PEOPLE,
+    'process-street': PROCESS_STREET_PEOPLE, 'rocketlane': ROCKETLANE_PEOPLE, 'surveymonkey': SURVEYMONKEY_PEOPLE,
+    'typeform': TYPEFORM_PEOPLE,
+}
+
+# The addresses of the people who filled in the one form of the source. Without any there is no form.
+RESPONDENTS = json.loads(os.getenv('RESPONDENTS', '[]'))
 TYPEFORM_RESPONSES = {'items': [
-    {'response_id': 'r1', 'answers': [
-        {'type': 'email', 'email': 'zoe@example.com', 'field': {'id': 'q1', 'ref': 'q1', 'type': 'email'}},
-    ]},
+    {'response_id': f'r{number}', 'answers': [
+        {'type': 'email', 'email': email, 'field': {'id': 'q1', 'ref': 'q1', 'type': 'email'}},
+        {'type': 'choices', 'choices': {'labels': ['Red', 'Blue']}, 'field': {'id': 'q2', 'type': 'multiple_choice'}},
+    ]}
+    for number, email in enumerate(RESPONDENTS)
 ]}
 SURVEYMONKEY_RESPONSES = {'data': [
-    {'id': 'r1', 'metadata': {'respondent': {'email': 'zoe@example.com'}}},
+    {'id': f'r{number}', 'metadata': {'respondent': {'email': email}}} for number, email in enumerate(RESPONDENTS)
 ]}
+
+MONDAY_BOARD = {
+    'id': 'b1', 'name': 'Sales', 'board_kind': 'public', 'state': 'active', 'workspace_id': 'w1', 'views': [],
+    'groups': [{'id': 'g1', 'title': 'Open', 'position': '1'}],
+    'columns': [
+        {'id': 'c1', 'title': 'Name', 'type': 'name', 'settings_str': '{}'},
+        {'id': 'c2', 'title': 'Owner', 'type': 'people', 'settings_str': '{}'},
+    ],
+}
+MONDAY_ITEM = {
+    'id': 'i1', 'name': 'A deal', 'state': 'active', 'group': {'id': 'g1', 'title': 'Open'}, 'subitems': [], 'assets': [],
+    'column_values': [{'id': 'c2', 'type': 'people', 'text': 'Ada Old', 'value': '{"personsAndTeams": [{"id": 1}]}'}],
+    'updates': [{'id': 'n1', 'body': 'Called them', 'creator': {'id': '1', 'name': 'Ada Old'}}],
+}
 
 # The source client each main.py uses, and what its methods answer. Every other method answers [].
 SOURCES = {
@@ -96,8 +121,18 @@ SOURCES = {
     'kissflow': ('KissflowClient', {
         'test_connection': {'Name': 'Work'},
         'get_users': KISSFLOW_PEOPLE,
+        'get_processes': [{'Id': 'p1', 'Name': 'Purchase'}],
+        'get_process_instances': [{'Id': 'i1', 'Type': 'process', 'ProcessId': 'p1'}],
+        'get_boards': [{'Id': 'b1', 'Name': 'Sales'}],
+        'get_board_items': [{'Id': 'i2', 'Type': 'board', 'BoardId': 'b1'}],
+        'get_apps': [{'Id': 'a1', 'Name': 'Assets'}],
     }),
-    'monday': ('MondayClient', {'get_users': MONDAY_PEOPLE}),
+    'monday': ('MondayClient', {
+        'get_workspaces': [{'id': 'w1', 'name': 'Work'}, {'id': 'w2', 'name': 'Empty'}],
+        'get_boards': [MONDAY_BOARD],
+        'get_board_items': [MONDAY_ITEM],
+        'get_users': MONDAY_PEOPLE,
+    }),
     'pipefy': ('PipefyClient', {
         'get_organization': {'name': 'Work'},
         'list_users': PIPEFY_PEOPLE,
@@ -105,18 +140,23 @@ SOURCES = {
     'process-street': ('ProcessStreetClient', {
         'discover_all_data': {'counts': {}, 'totals': {'total_objects': 0}},
         'list_users': PROCESS_STREET_PEOPLE,
+        'get_statistics': {'api_calls': 1, 'start_time': datetime(2026, 1, 1)},
     }),
     'rocketlane': ('RocketLaneClient', {
         'get_users': ROCKETLANE_PEOPLE,
         'get_customers': [{'name': 'A customer without an id'}],
+        'get_project_templates': [{'id': 't1', 'name': 'Onboarding'}],
     }),
     'typeform': ('TypeformClient', {
         'get_workspaces': {'items': [{'id': 'w1', 'name': 'Work'}]},
         'get_workspace_members': TYPEFORM_PEOPLE,
         'get_themes': {},
-        'get_forms': {'items': [{'id': 'f1'}] if os.getenv('RESPONSES') else []},
+        'get_forms': {'items': [{'id': 'f1'}] if RESPONDENTS else []},
         'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [
             {'id': 'q1', 'ref': 'q1', 'type': 'email', 'title': 'Your address'},
+            {'id': 'q2', 'ref': 'q2', 'type': 'multiple_choice', 'title': 'Colours', 'properties': {
+                'allow_multiple_selection': True, 'choices': [{'label': 'Red'}, {'label': 'Green'}, {'label': 'Blue'}],
+            }},
         ]},
         'get_responses': TYPEFORM_RESPONSES,
     }),
@@ -124,7 +164,7 @@ SOURCES = {
         'get_me': {'username': 'work', 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
         'get_groups': {'data': [{'id': 'g1'}]},
         'get_group_members': {'data': SURVEYMONKEY_PEOPLE},
-        'get_surveys': {'data': [{'id': 's1'}] if os.getenv('RESPONSES') else []},
+        'get_surveys': {'data': [{'id': 's1'}] if RESPONDENTS else []},
         'get_survey_details': {'id': 's1', 'title': 'Contact'},
         'get_survey_responses': SURVEYMONKEY_RESPONSES,
     }),
@@ -132,13 +172,20 @@ SOURCES = {
 
 
 class Source:
+    """Answers in place of a source client, and refuses each call that the real class would refuse."""
     stats = {}
 
-    def __init__(self, answers):
+    def __init__(self, client, answers):
+        self._client = client
         self._answers = answers
 
     def __getattr__(self, method):
-        return lambda *args, **kwargs: self._answers.get(method, [])
+        signature = inspect.signature(getattr(self._client, method))
+
+        def answer(*args, **kwargs):
+            signature.bind(self, *args, **kwargs)
+            return self._answers.get(method, [])
+        return answer
 
 
 def send_everything_to(address):
@@ -174,7 +221,6 @@ def configuration(vendor, address):
     if vendor in ('pipefy', 'process-street'):
         with open(os.path.join(REPO_ROOT, vendor, 'config', 'migration_config.yaml')) as file:
             config = yaml.safe_load(file)
-        config['migration']['options']['continue_on_error'] = False
         config['storage']['mapping_database']['path'] = 'mappings.db'
         config['storage']['checkpoints']['directory'] = 'checkpoints'
         return ['--config', save(config)]
@@ -194,8 +240,11 @@ def main():
     time.sleep = do_not_wait
     sys.argv = ['main.py', *configuration(vendor, address), *switches]
     migrator = importlib.import_module('src.main')
+    if os.getenv('PEOPLE'):
+        PEOPLE[vendor][:] = json.loads(os.environ['PEOPLE'])
     client_name, answers = SOURCES[vendor]
-    setattr(migrator, client_name, lambda *args, **kwargs: Source(answers))
+    client = getattr(migrator, client_name)
+    setattr(migrator, client_name, lambda *args, **kwargs: Source(client, answers))
     if vendor in ('pipefy', 'process-street'):
         # Their run id is the time in seconds. With one id, --resume finds the run before it.
         orchestrator = getattr(migrator, 'PipefyMigrationOrchestrator', None) or migrator.MigrationOrchestrator

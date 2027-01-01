@@ -134,7 +134,7 @@ The migration runs in sequential phases:
 
 ### People who are not in Tallyfy yet
 
-The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in Asana and role for Tallyfy. Asana gives no roles, so everyone is listed as `standard`. Their tasks stay unassigned.
 
 A dry run gives you the same list, so you can invite those people before the real run.
 

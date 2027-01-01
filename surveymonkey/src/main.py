@@ -71,7 +71,7 @@ class SurveyMonkeyMigrator:
         self.kickoff_fields = KickoffFieldCache(self.tallyfy)
         self.user_transformer = UserTransformer()
         self.missing_members = self.tallyfy.missing_members(
-            config.get('invite_missing_members', False) and not self.dry_run
+            config.get('invite_missing_members', False), self.dry_run
         )
 
         # Initialize utilities
@@ -111,6 +111,7 @@ class SurveyMonkeyMigrator:
 
             # Phase 3: Templates (Surveys)
             template_mapping = self.phase3_templates(discovery_data)
+            self.create_guests(discovery_data, template_mapping)
 
             # Phase 4: Instances (Responses)
             instance_mapping = self.phase4_instances(discovery_data, template_mapping)
@@ -274,25 +275,14 @@ class SurveyMonkeyMigrator:
             org_config = self.user_transformer.transform_account(account)
             logger.info(f"Organization config: {org_config['name']}")
 
-            # The account owner is an administrator
-            primary_email = account.get('email', '')
-            if primary_email:
-                logger.info(f"Processing primary user: {primary_email}")
-                try:
-                    member_id = self.missing_members.member_id(
-                        email=primary_email,
-                        first_name=account.get('first_name'),
-                        last_name=account.get('last_name'),
-                        role='admin'
-                    )
-                    if member_id:
-                        user_mapping[primary_email] = member_id
-                except Exception as e:
-                    logger.error(f"Failed to migrate primary user: {e}")
-                    self.stats['errors'].append(f"User migration: {e}")
-
         # Transform group members
-        members = discovery_data.get('group_members', [])
+        members = list(discovery_data.get('group_members', []))
+        if account.get('email') and account['email'] not in [member.get('email') for member in members]:
+            # The person whose token this is. SurveyMonkey gives no role here.
+            members.append({
+                'email': account['email'],
+                'username': f"{account.get('first_name') or ''} {account.get('last_name') or ''}".strip(),
+            })
         logger.info(f"Transforming {len(members)} group members...")
 
         for member in members:
@@ -314,33 +304,6 @@ class SurveyMonkeyMigrator:
                 logger.error(f"Failed to migrate user {member.get('email')}: {e}")
                 self.stats['errors'].append(f"User migration: {e}")
                 continue
-
-        # Extract respondent emails from survey responses
-        logger.info("\nExtracting respondent users from survey responses...")
-        all_responses = []
-        for survey in discovery_data.get('surveys', [])[:5]:  # Sample first 5 surveys
-            try:
-                responses = self.surveymonkey.get_survey_responses(survey['id'], per_page=50)
-                all_responses.extend(responses.get('data', []))
-            except Exception as e:
-                logger.warning(f"Could not fetch responses from survey {survey['id']}: {e}")
-
-        if all_responses:
-            respondent_users = self.user_transformer.extract_respondent_users(all_responses)
-            logger.info(f"Found {len(respondent_users)} unique respondents")
-
-            for user in respondent_users[:20]:  # Limit guest users
-                if user['email'] not in user_mapping and not self.missing_members.is_missing(user['email']):
-                    if not self.dry_run:
-                        try:
-                            result = self.tallyfy.create_guest(user['email'], f"{user['first_name']} {user.get('last_name', '')}")
-                            if result:
-                                user_mapping[user['email']] = result.get('id', '')
-                                logger.info(f"  Created guest: {user['email']}")
-                        except Exception as e:
-                            logger.warning(f"Could not create guest user {user['email']}: {e}")
-                    else:
-                        user_mapping[user['email']] = f"dry_run_guest_{len(user_mapping)}"
 
         logger.info(f"\nUser migration complete: {len(user_mapping)} users mapped")
 
@@ -441,6 +404,30 @@ class SurveyMonkeyMigrator:
         self.checkpoint.save_checkpoint('templates', 'mapping', 'all', data=template_mapping)
 
         return template_mapping
+
+    def create_guests(self, discovery_data: Dict[str, Any], template_mapping: Dict[str, str]):
+        """Somebody who only filled in a survey becomes a guest, if that survey is a template now"""
+        logger.info("\nExtracting respondent users from survey responses...")
+        surveys = [survey for survey in discovery_data.get('surveys', []) if survey.get('id') in template_mapping]
+        all_responses = []
+        for survey in surveys[:5]:  # Sample first 5 surveys
+            try:
+                responses = self.surveymonkey.get_survey_responses(survey['id'], per_page=50)
+                all_responses.extend(responses.get('data', []))
+            except Exception as e:
+                logger.warning(f"Could not fetch responses from survey {survey['id']}: {e}")
+
+        respondent_users = self.user_transformer.extract_respondent_users(all_responses)
+        logger.info(f"Found {len(respondent_users)} unique respondents")
+
+        for user in respondent_users[:20]:  # Limit guest users
+            if self.dry_run or self.missing_members.knows(user['email']):
+                continue
+            try:
+                self.tallyfy.create_guest(user['email'], f"{user['first_name']} {user.get('last_name', '')}")
+                logger.info(f"  Created guest: {user['email']}")
+            except Exception as e:
+                logger.warning(f"Could not create guest user {user['email']}: {e}")
 
     def phase4_instances(self, discovery_data: Dict[str, Any],
                         template_mapping: Dict[str, str]) -> Dict[str, str]:

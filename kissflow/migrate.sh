@@ -13,7 +13,7 @@ NC='\033[0m' # No Color
 
 # Default values
 CONFIG_FILE=".env"
-DRY_RUN=false
+DRY_RUN=${DRY_RUN:-false}
 INVITE_MISSING_MEMBERS=false
 REPORT_ONLY=false
 INSTANCE_LIMIT=100

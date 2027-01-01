@@ -157,7 +157,7 @@ class MigrationOrchestrator:
             resume: If True, resume from last checkpoint
             invite_missing_members: Invite the people who are not in Tallyfy yet
         """
-        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members and not dry_run)
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
 
         logger.info("=" * 80)
         logger.info(f"Starting Process Street to Tallyfy Migration")
@@ -917,7 +917,7 @@ class MigrationOrchestrator:
         # Save report
         report_file = self.checkpoint_path / 'migration_report.json'
         with open(report_file, 'w') as f:
-            json.dump(report, f, indent=2)
+            json.dump(report, f, indent=2, default=str)
         
         logger.info(f"\nMigration report saved: {report_file}")
         

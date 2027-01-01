@@ -161,7 +161,7 @@ class PipefyMigrationOrchestrator:
             resume: If True, resume from last checkpoint
             invite_missing_members: Invite the people who are not in Tallyfy yet
         """
-        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members and not dry_run)
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
 
         logger.info("=" * 80)
         logger.info(f"Starting Pipefy to Tallyfy Migration")
@@ -363,7 +363,7 @@ class PipefyMigrationOrchestrator:
                     email=member.get('email'),
                     first_name=first_name,
                     last_name=last_name,
-                    role=member.get('role') or 'member'
+                    role=member.get('role')
                 )
                 if member_id:
                     successful += 1

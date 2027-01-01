@@ -125,9 +125,9 @@ class TallyfyClient:
         """Post to a path inside the organization, for the helpers in shared/."""
         return self._make_request('POST', path, json=body)
 
-    def missing_members(self, invite: bool) -> MissingMembers:
+    def missing_members(self, invite: bool, dry_run: bool) -> MissingMembers:
         """Finds the members of a migration, and lists or invites the people who are missing."""
-        return MissingMembers(self._query, invite)
+        return MissingMembers(self._query, invite, dry_run)
 
     # User Management
     def create_guest(self, email: str, name: str) -> Dict[str, Any]:

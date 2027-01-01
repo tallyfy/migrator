@@ -301,12 +301,20 @@ in the report. Somebody without an id gets no mapping, so the tasks stay unassig
 
 The API adds a member in one way, `POST /organizations/{org}/users/invite`, and that sends
 the person an email. Only the helper calls it, and only with `--invite-missing-members`.
-The eight migrators that look up people have this switch, and it is off by default. A dry
-run sends no invitation. The other nine create nothing in Tallyfy yet (#3).
+The eight migrators that look up people have this switch, and it is off by default. The
+other nine don't look up people, so they don't have it. A dry run sends no invitation, and
+`DRY_RUN=true` in the environment counts as one.
 
-The API's roles for a member are `admin`, `standard` and `light`. Hand the source's role
-on when you don't know it. The helper then gives `light` and says so in the report.
-`shared/tests/test_missing_members.py` runs each of these migrations against a local server.
+The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
+role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source
+account becomes `admin`. Somebody who owns or manages one workspace, board or process gets
+`standard`. A role the helper doesn't know becomes `light`, and the report says so.
+
+Somebody who only filled in a form becomes a guest, and only once that form is a template in
+Tallyfy.
+
+`shared/tests/test_missing_members.py` runs each of these migrations against a local server,
+and `shared/tests/test_start_scripts.py` runs each `migrate.sh`.
 
 ## Tallyfy API Contract: CREATING form fields on a template
 

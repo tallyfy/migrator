@@ -17,7 +17,7 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
 # Default values
-DRY_RUN=false
+DRY_RUN=${DRY_RUN:-false}
 INVITE_MISSING_MEMBERS=false
 RESUME=false
 READINESS_CHECK=false

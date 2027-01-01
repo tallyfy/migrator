@@ -10,22 +10,6 @@ logger = logging.getLogger(__name__)
 class UserTransformer:
     """Transform Kissflow users, groups, and roles to Tallyfy members."""
     
-    # Kissflow role to Tallyfy role mapping
-    ROLE_MAPPING = {
-        'super_admin': 'admin',
-        'admin': 'admin',
-        'developer': 'admin',  # Developers become admins in Tallyfy
-        'process_admin': 'member',
-        'board_admin': 'member',
-        'app_admin': 'member',
-        'member': 'member',
-        'user': 'member',
-        'light_user': 'light',  # Limited access users
-        'guest': 'light',
-        'viewer': 'light',
-        'external': 'light'
-    }
-    
     # Department to group mapping
     DEPARTMENT_PREFIX = 'dept_'
     ROLE_PREFIX = 'role_'
@@ -47,24 +31,21 @@ class UserTransformer:
         user_id = kissflow_user.get('Id', '')
         email = kissflow_user.get('Email') or ''
         
-        # Map role
-        kissflow_role = (kissflow_user.get('Role') or 'member').lower()
-        tallyfy_role = self.ROLE_MAPPING.get(kissflow_role, kissflow_role)
-        
-        # Check if user has admin privileges in any module
-        if self._has_admin_privileges(kissflow_user):
-            tallyfy_role = 'admin'
+        # An administrator of one process, board or app is not one of the whole account
+        kissflow_role = kissflow_user.get('Role')
+        if kissflow_user.get('IsSuperAdmin') or kissflow_user.get('IsAdmin'):
+            kissflow_role = 'super_admin'
         
         tallyfy_member = {
             "text": email.lower(),
             'firstname': kissflow_user.get('FirstName', ''),
             'lastname': kissflow_user.get('LastName', ''),
-            'role': tallyfy_role,
+            'role': kissflow_role,
             'active': kissflow_user.get('Status', 'active') == 'active',
             'metadata': {
                 'source': 'kissflow',
                 'original_id': user_id,
-                'original_role': kissflow_role,
+                'original_role': kissflow_user.get('Role'),
                 'department': kissflow_user.get('Department'),
                 'designation': kissflow_user.get('Designation'),
                 'employee_id': kissflow_user.get('EmployeeId'),
@@ -90,7 +71,7 @@ class UserTransformer:
         # Track for group assignment
         self.transformed_users[user_id] = tallyfy_member
         
-        logger.info(f"Transformed user {email} from role '{kissflow_role}' to '{tallyfy_role}'")
+        logger.info(f"Transformed user {email} with role '{kissflow_role}'")
         
         return tallyfy_member
     
@@ -163,36 +144,6 @@ class UserTransformer:
                 departments[dept]['members'].append(user.get('Id'))
         
         return list(departments.values())
-    
-    def create_role_groups(self, users: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Create groups based on Kissflow roles.
-        
-        Args:
-            users: List of Kissflow users
-            
-        Returns:
-            List of role-based groups
-        """
-        role_groups = {}
-        
-        for user in users:
-            role = user.get('Role', 'member')
-            if role not in role_groups:
-                role_groups[role] = {
-                    'name': f"{self.ROLE_PREFIX}{role}",
-                    'description': f"Users with {role} role in Kissflow",
-                    'members': [],
-                    'metadata': {
-                        'source': 'kissflow',
-                        'type': 'role',
-                        'original_role': role,
-                        'tallyfy_role': self.ROLE_MAPPING.get(role.lower(), 'member')
-                    }
-                }
-            
-            role_groups[role]['members'].append(user.get('Id'))
-        
-        return list(role_groups.values())
     
     def transform_permissions(self, permissions: Dict[str, Any]) -> Dict[str, Any]:
         """Transform Kissflow permissions to Tallyfy permissions.
@@ -308,97 +259,6 @@ class UserTransformer:
                 return 'process_owner'  # Default, needs manual configuration
         
         return 'process_owner'
-    
-    def _has_admin_privileges(self, user: Dict[str, Any]) -> bool:
-        """Check if user has admin privileges in any module.
-        
-        Args:
-            user: Kissflow user object
-            
-        Returns:
-            True if user has admin privileges
-        """
-        # Check for admin roles
-        if user.get('IsSuperAdmin') or user.get('IsAdmin'):
-            return True
-        
-        # Check module-specific admin roles
-        admin_fields = ['IsProcessAdmin', 'IsBoardAdmin', 'IsAppAdmin', 
-                       'IsDatasetAdmin', 'IsDeveloper']
-        
-        for field in admin_fields:
-            if user.get(field):
-                return True
-        
-        # Check permissions array
-        permissions = user.get('Permissions', [])
-        admin_permissions = ['create_process', 'create_board', 'create_app', 
-                           'manage_users', 'manage_organization']
-        
-        for perm in admin_permissions:
-            if perm in permissions:
-                return True
-        
-        return False
-    
-    def create_user_migration_report(self, users: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Create detailed user migration report.
-        
-        Args:
-            users: List of Kissflow users
-            
-        Returns:
-            Migration report with statistics and mappings
-        """
-        report = {
-            'total_users': len(users),
-            'role_distribution': {},
-            'department_distribution': {},
-            'active_users': 0,
-            'inactive_users': 0,
-            'users_with_manager': 0,
-            'external_users': 0,
-            'role_mappings': [],
-            'warnings': []
-        }
-        
-        for user in users:
-            # Count by role
-            role = user.get('Role', 'member')
-            report['role_distribution'][role] = report['role_distribution'].get(role, 0) + 1
-            
-            # Count by department
-            dept = user.get('Department', 'None')
-            report['department_distribution'][dept] = report['department_distribution'].get(dept, 0) + 1
-            
-            # Count active/inactive
-            if user.get('Status') == 'active':
-                report['active_users'] += 1
-            else:
-                report['inactive_users'] += 1
-            
-            # Count users with managers
-            if user.get('Manager'):
-                report['users_with_manager'] += 1
-            
-            # Count external users
-            if user.get('UserType') == 'external' or user.get('IsExternal'):
-                report['external_users'] += 1
-            
-            # Check for missing short_text
-            if not user.get('Email'):
-                report['warnings'].append(f"User {user.get('Id')} has no email address")
-        
-        # Add role mapping summary
-        for kissflow_role, count in report['role_distribution'].items():
-            tallyfy_role = self.ROLE_MAPPING.get(kissflow_role.lower(), 'member')
-            report['role_mappings'].append({
-                'kissflow_role': kissflow_role,
-                'tallyfy_role': tallyfy_role,
-                'user_count': count
-            })
-        
-        return report
     
     def transform_user_preferences(self, preferences: Dict[str, Any]) -> Dict[str, Any]:
         """Transform user preferences and settings.

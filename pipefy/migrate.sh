@@ -61,7 +61,7 @@ else
 fi
 
 # Check Python version
-PYTHON_VERSION=$(python3 --version 2>&1 | grep -Po '(?<=Python )[\d.]+')
+PYTHON_VERSION=$(python3 --version 2>&1 | cut -d' ' -f2)
 REQUIRED_VERSION="3.9"
 
 if [ "$(printf '%s\n' "$REQUIRED_VERSION" "$PYTHON_VERSION" | sort -V | head -n1)" != "$REQUIRED_VERSION" ]; then
@@ -96,7 +96,7 @@ if [ ! -f "$CONFIG_FILE" ]; then
 fi
 
 # Parse command line arguments
-DRY_RUN=""
+[ "$DRY_RUN" = true ] && DRY_RUN="--dry-run" || DRY_RUN=""
 PIPE_ID=""
 SKIP_TABLES=""
 REPORT_ONLY=""

@@ -4,6 +4,8 @@ import os
 import sys
 from unittest.mock import MagicMock
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.main import AsanaMigrationOrchestrator
@@ -16,7 +18,8 @@ def tallyfy(path, body):
     return {'data': [{'id': '41'}] if body['filter']['value'].lower() == 'ada@example.com' else []}
 
 
-def test_only_a_member_is_mapped():
+@pytest.mark.parametrize('dry_run, expected', [(False, [('1', '41')]), (True, [])])
+def test_only_a_member_is_mapped(dry_run, expected):
     migration = object.__new__(AsanaMigrationOrchestrator)
     migration.workspace_gid = 'w1'
     migration.target_counts = {}
@@ -30,9 +33,9 @@ def test_only_a_member_is_mapped():
     ]
     migration.missing_members = MissingMembers(tallyfy)
 
-    results = migration.migrate_users()
+    results = migration.migrate_users(dry_run=dry_run)
 
     assert results['errors'] == []
     mapped = [(c.kwargs['asana_gid'], c.kwargs['tallyfy_id']) for c in migration.id_mapper.add_user_mapping.call_args_list]
-    assert mapped == [('1', '41')]
+    assert mapped == expected
     assert [person['name'] for person in migration.missing_members.missing] == ['Bo New']

@@ -285,7 +285,7 @@ class TestUserTransformer(unittest.TestCase):
         
         result = self.transformer.transform_user(guest_user)
         
-        self.assertEqual(result['role'], 'light')
+        self.assertEqual(result['role'], 'guest')
     
     def test_team_transformation(self):
         """Test team transformation."""

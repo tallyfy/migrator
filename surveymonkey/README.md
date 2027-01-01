@@ -132,7 +132,7 @@ Continues from last checkpoint if migration was interrupted.
 
 ### People who are not in Tallyfy yet
 
-The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in SurveyMonkey and role for Tallyfy. Only an administrator of the whole SurveyMonkey account gets the role `admin`. Their tasks stay unassigned.
 
 A dry run gives you the same list, so you can invite those people before the real run.
 
@@ -213,7 +213,7 @@ This migrator uses AI as a critical component for intelligent survey transformat
 
 ### Phase 2: User Migration (5-15 minutes)
 - Matches SurveyMonkey team/group members to Tallyfy members by email address
-- Creates guest users from respondent emails
+- Creates guest users from respondent emails, once Tallyfy has a template of that survey
 - Lists the team members who are missing, with their roles
 
 ### Phase 3: Survey Structure Transformation (30-60 minutes)

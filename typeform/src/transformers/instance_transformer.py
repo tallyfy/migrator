@@ -166,8 +166,8 @@ class InstanceTransformer:
 
         return build_prerun_payload(values, kickoff_fields, strict=True)
     
-    def _extract_answer_value(self, answer: Dict[str, Any], field_type: str) -> Optional[str]:
-        """Extract value from answer based on type"""
+    def _extract_answer_value(self, answer: Dict[str, Any], field_type: str) -> Any:
+        """Extract value from answer based on type. Several ticked choices are a list."""
         
         if field_type == 'text':
             return answer.get('text')
@@ -192,9 +192,7 @@ class InstanceTransformer:
         elif field_type == 'choices':
             choices = answer.get('choices', {})
             if choices:
-                labels = choices.get('labels', [])
-                refs = choices.get('refs', [])
-                return ', '.join(labels) if labels else ', '.join(refs)
+                return choices.get('labels') or choices.get('refs')
             return None
         
         elif field_type == 'date':
@@ -266,22 +264,6 @@ class InstanceTransformer:
             respondent['user_id'] = hidden['user_id']
         
         return respondent
-    
-    def transform_batch(self, responses: List[Dict[str, Any]], blueprint_id: str,
-                       form_structure: Optional[Dict[str, Any]] = None,
-                       kickoff_fields: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
-        """Transform multiple responses"""
-        processes = []
-        
-        for response in responses:
-            try:
-                process = self.transform(response, blueprint_id, form_structure, kickoff_fields)
-                processes.append(process)
-            except Exception as e:
-                logger.error(f"Failed to transform response {response.get('response_id')}: {e}")
-        
-        logger.info(f"Transformed {len(processes)} responses to processes")
-        return processes
     
     def analyze_response_patterns(self, responses: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Analyze response patterns for insights"""

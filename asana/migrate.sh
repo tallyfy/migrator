@@ -113,7 +113,7 @@ run_readiness_check() {
 }
 
 # Parse command line arguments
-DRY_RUN=false
+DRY_RUN=${DRY_RUN:-false}
 INVITE_MISSING_MEMBERS=false
 RESUME=false
 REPORT_ONLY=false
