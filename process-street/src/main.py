@@ -185,10 +185,11 @@ class MigrationOrchestrator:
         else:
             phases_to_run = all_phases
         
-        # Skip completed phases if resuming
+        # Skip completed phases if resuming. The people are looked up again, because
+        # somebody may have been invited since.
         if checkpoint:
             completed_phases = checkpoint.get('completed_phases', [])
-            phases_to_run = [p for p in phases_to_run if p not in completed_phases]
+            phases_to_run = [p for p in phases_to_run if p not in completed_phases or p == 'users']
         
         logger.info(f"Phases to run: {', '.join(phases_to_run)}")
         

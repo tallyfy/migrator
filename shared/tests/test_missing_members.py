@@ -35,7 +35,8 @@ class Tallyfy(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.requests.append(('GET', self.path, None))
-        self._answer(200, {'data': {'name': 'Work'}}) if self.path == INSIDE else self._answer(404, {})
+        found = {INSIDE: {'name': 'Work'}, f'{INSIDE}/checklists/c1': self.server.template}.get(self.path)
+        self._answer(200, {'data': found}) if found else self._answer(404, {})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -45,10 +46,18 @@ class Tallyfy(BaseHTTPRequestHandler):
             f'{INSIDE}/users/query': self._members,
             f'{INSIDE}/users/invite': self._invite,
             f'{INSIDE}/guests': lambda body: (201, {'data': {'id': 1}}),
+            f'{INSIDE}/checklists': self._create_template,
+            f'{INSIDE}/runs': lambda body: self.server.refusal or (201, {'data': {'id': 'r1'}}),
+            f'{INSIDE}/checklists/c1/steps': lambda body: (201, {'data': {'id': 's1'}}),
             f'{INSIDE}/checklists/query': self._nothing,
             f'{INSIDE}/runs/query': self._nothing,
         }
         self._answer(*actions.get(self.path, lambda body: (404, {}))(body))
+
+    def _create_template(self, body):
+        fields = [{**field, 'id': f'f{number}'} for number, field in enumerate(body['prerun'])]
+        self.server.template = {'id': 'c1', 'title': body['title'], 'prerun': fields}
+        return 201, {'data': self.server.template}
 
     def _nothing(self, body):
         return 200, {'data': [], 'meta': {'hasMore': False, 'count': 0}}
@@ -94,7 +103,7 @@ class Tallyfy(BaseHTTPRequestHandler):
 def tallyfy():
     server = HTTPServer(('127.0.0.1', 0), Tallyfy)
     server.members = [{'id': '41', 'email': 'ada@example.com'}]
-    server.requests, server.refusal = [], None
+    server.requests, server.refusal, server.template = [], None, None
     server.url = f'http://127.0.0.1:{server.server_port}'
     thread = threading.Thread(target=server.serve_forever, args=(0.01,))
     thread.start()
@@ -134,6 +143,8 @@ def expected_role(vendor, name):
     """The role each made-up person has, by its name in Tallyfy."""
     if vendor == 'asana':  # the people Asana answers carry no role
         return 'standard'
+    if name == 'Dee Nomail':  # no role at all, so each migrator's own default
+        return 'light' if vendor in ('typeform', 'surveymonkey') else 'standard'
     return {'Bo New': 'admin', 'Cy Guest': 'light'}.get(name, 'standard')
 
 
@@ -256,6 +267,31 @@ def test_somebody_who_filled_in_a_form_is_a_guest(vendor, tallyfy, tmp_path):
     start(vendor, tallyfy, tmp_path, SWITCH, RESPONSES='1')
     assert [guest['email'] for guest in posted(tallyfy, f'{INSIDE}/guests')] == ['zoe@example.com']
     assert 'zoe@example.com' not in [i['email'] for i in posted(tallyfy, f'{INSIDE}/users/invite')]
+
+
+def test_typeform_goes_on_to_its_forms(tallyfy, tmp_path):
+    run = start('typeform', tallyfy, tmp_path, RESPONSES='1')
+    assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
+    assert newest_report(tmp_path)['errors'] == []
+    assert [template['title'] for template in posted(tallyfy, f'{INSIDE}/checklists')] == ['Contact']
+    assert [(process['checklist_id'], process['prerun']) for process in posted(tallyfy, f'{INSIDE}/runs')] == [
+        ('c1', {'f0': 'zoe@example.com'}),
+    ]
+
+
+def test_typeform_reports_a_process_it_could_not_create(tallyfy, tmp_path):
+    tallyfy.refusal = 422, {'message': 'The given data was invalid.'}
+    start('typeform', tallyfy, tmp_path, RESPONSES='1')
+    report = newest_report(tmp_path)
+    assert report['statistics']['responses_migrated'] == 0
+    assert len(report['errors']) == 1
+
+
+def test_rocketlane_reports_how_many_items_failed(tallyfy, tmp_path):
+    start('rocketlane', tallyfy, tmp_path)
+    report = newest_report(tmp_path)
+    assert report['phases']['users_customers']['customers']['failed'] == 1
+    assert report['statistics']['errors'] == 1
 
 
 class TestMissingMembers:

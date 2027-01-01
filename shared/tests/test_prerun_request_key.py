@@ -83,7 +83,7 @@ def test_create_run_sends_prerun_key(vendor):
     client_cls = load_client(vendor)
     client = client_cls(api_key='test-key', organization=ORG_ID)
 
-    with patch.object(client_cls, '_make_request', return_value={}) as mock_request:
+    with patch.object(client_cls, '_make_request', return_value={'data': {}}) as mock_request:
         client.create_run('checklist-1', 'My Process', {TIMELINE_ID: 'Acme Corp'})
 
     assert_prerun_contract(mock_request.call_args.kwargs['json'])
@@ -95,7 +95,7 @@ def test_create_run_converts_a_list_into_an_object(vendor):
     client_cls = load_client(vendor)
     client = client_cls(api_key='test-key', organization=ORG_ID)
 
-    with patch.object(client_cls, '_make_request', return_value={}) as mock_request:
+    with patch.object(client_cls, '_make_request', return_value={'data': {}}) as mock_request:
         client.create_run(
             'checklist-1', 'My Process',
             [{'field_id': TIMELINE_ID, 'value': 'Acme Corp'}],

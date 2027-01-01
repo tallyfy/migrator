@@ -136,9 +136,9 @@ The migration runs in sequential phases:
 
 The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
 
-A dry run gives you the same list. If you invite those people before the real run, they get their tasks.
+A dry run gives you the same list, so you can invite those people before the real run.
 
-The migration can also send the invitations itself. Each missing person then gets an email:
+The migration can also send the invitations itself. Everyone it invites gets an email:
 
 ```bash
 ./migrate.sh --invite-missing-members

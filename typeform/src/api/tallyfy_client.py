@@ -137,7 +137,7 @@ class TallyfyClient:
             'name': name,
             'organization_id': self.organization_id
         }
-        return self._make_request('POST', '/guests', json=data)
+        return self._make_request('POST', '/guests', json=data)['data']
     
     # Template/Checklist Management
     def create_checklist(self, name: str, description: str = '',
@@ -169,7 +169,7 @@ class TallyfyClient:
         if prerun:
             data['prerun'] = self.build_prerun_fields(prerun)
 
-        checklist = self._make_request('POST', '/checklists', json=data)
+        checklist = self._make_request('POST', '/checklists', json=data)['data']
         
         # Add steps if provided
         if steps:
@@ -305,7 +305,7 @@ class TallyfyClient:
         if prerun_data:
             data['prerun'] = self._normalize_prerun(prerun_data)
         
-        return self._make_request('POST', '/runs', json=data)
+        return self._make_request('POST', '/runs', json=data)['data']
     
     def update_run_task(self, run_id: str, task_id: str,
                        data: Dict[str, Any]) -> Dict[str, Any]:

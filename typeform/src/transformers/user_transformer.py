@@ -30,7 +30,7 @@ class UserTransformer:
         # Extract member details
         email = member.get('email', '')
         name = member.get('name', member.get('alias', ''))
-        role = member.get('role', 'viewer').lower()
+        role = (member.get('role') or 'viewer').lower()
         
         # If no name, derive from email
         if not name and email:

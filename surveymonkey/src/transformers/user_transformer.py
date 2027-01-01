@@ -30,7 +30,7 @@ class UserTransformer:
         # Extract member details
         email = member.get('email', '')
         name = member.get('username', member.get('name', ''))
-        role = member.get('type', member.get('role', 'viewer')).lower()
+        role = (member.get('type') or member.get('role') or 'viewer').lower()
 
         # SurveyMonkey user info from /users/me or group members
         if not name and email:

@@ -47,13 +47,13 @@ class UserTransformer:
         # src/api/monday_client.py. `text` is the key Tallyfy WANTS on the way out,
         # and reading it here meant `email` was always '' and EVERY user hit the
         # skip below, so user migration silently produced nothing.
-        email = monday_user.get('email', '')
+        email = monday_user.get('email') or ''
 
         # Determine role based on Monday.com permissions
         tallyfy_role = self._determine_role(monday_user)
         
         # Extract name parts
-        name = monday_user.get('name', '').strip()
+        name = (monday_user.get('name') or '').strip()
         name_parts = name.split(' ', 1) if name else ['', '']
         first_name = name_parts[0] or 'User'
         last_name = name_parts[1] if len(name_parts) > 1 else ''

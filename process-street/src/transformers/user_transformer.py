@@ -46,7 +46,7 @@ class UserTransformer(BaseTransformer):
             'email': email,
             'first_name': ps_user.get('firstName', ps_user.get('first_name', '')),
             'last_name': ps_user.get('lastName', ps_user.get('last_name', '')),
-            'role': self._map_role(ps_user.get('role', 'Member')),
+            'role': self._map_role(ps_user.get('role') or 'Member'),
             'is_active': ps_user.get('active', True),
             'timezone': ps_user.get('timezone', 'UTC'),
             # A second "text" key sat here and, being later in the literal, silently

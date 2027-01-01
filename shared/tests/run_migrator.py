@@ -21,7 +21,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 
 ORG = '0123456789abcdef0123456789abcdef'
 
-# Ada is already in Tallyfy. Bo and Cy are not. Dee has no address. Eve has left.
+# Ada is already in Tallyfy. Bo and Cy are not. Dee has no address and no role. Eve has left.
 # Each list holds the same five people, the way that source system answers.
 ASANA_PEOPLE = [
     {'gid': '1', 'name': 'Ada Old', 'email': 'ada@example.com'},
@@ -33,53 +33,55 @@ KISSFLOW_PEOPLE = [
     {'Id': '1', 'FirstName': 'Ada', 'LastName': 'Old', 'Email': 'ada@example.com'},
     {'Id': '2', 'FirstName': 'Bo', 'LastName': 'New', 'Email': 'bo@example.com', 'Role': 'admin'},
     {'Id': '3', 'FirstName': 'Cy', 'LastName': 'Guest', 'Email': 'cy@example.com', 'Role': 'guest'},
-    {'Id': '4', 'FirstName': 'Dee', 'LastName': 'Nomail'},
+    {'Id': '4', 'FirstName': 'Dee', 'LastName': 'Nomail', 'Email': None, 'Role': None},
     {'Id': '5', 'FirstName': 'Eve', 'LastName': 'Gone', 'Email': 'eve@example.com', 'Status': 'inactive'},
 ]
 MONDAY_PEOPLE = [
     {'id': '1', 'name': 'Ada Old', 'email': 'ada@example.com'},
     {'id': '2', 'name': 'Bo New', 'email': 'bo@example.com', 'is_admin': True},
     {'id': '3', 'name': 'Cy Guest', 'email': 'cy@example.com', 'is_guest': True},
-    {'id': '4', 'name': 'Dee Nomail', 'email': ''},
+    {'id': '4', 'name': 'Dee Nomail', 'email': None},
     {'id': '5', 'name': 'Eve Gone', 'email': 'eve@example.com', 'enabled': False},
 ]
 PIPEFY_PEOPLE = [
     {'id': '1', 'name': 'Ada Old', 'email': 'ada@example.com', 'role': 'member'},
     {'id': '2', 'name': 'Bo New', 'email': 'bo@example.com', 'role': 'admin'},
     {'id': '3', 'name': 'Cy Guest', 'email': 'cy@example.com', 'role': 'guest'},
-    {'id': '4', 'name': 'Dee Nomail', 'email': None, 'role': 'member'},
+    {'id': '4', 'name': 'Dee Nomail', 'email': None, 'role': None},
 ]
 PROCESS_STREET_PEOPLE = [
     {'id': '1', 'firstName': 'Ada', 'lastName': 'Old', 'email': 'ada@example.com', 'role': 'Member'},
     {'id': '2', 'firstName': 'Bo', 'lastName': 'New', 'email': 'bo@example.com', 'role': 'Admin'},
     {'id': '3', 'firstName': 'Cy', 'lastName': 'Guest', 'email': 'cy@example.com', 'role': 'Anonymous Guest'},
-    {'id': '4', 'firstName': 'Dee', 'lastName': 'Nomail', 'role': 'Member'},
+    {'id': '4', 'firstName': 'Dee', 'lastName': 'Nomail', 'email': None, 'role': None},
     {'id': '5', 'firstName': 'Eve', 'lastName': 'Gone', 'email': 'eve@example.com', 'role': 'Member', 'active': False},
 ]
 ROCKETLANE_PEOPLE = [
     {'id': '1', 'first_name': 'Ada', 'last_name': 'Old', 'email': 'ada@example.com'},
     {'id': '2', 'first_name': 'Bo', 'last_name': 'New', 'email': 'bo@example.com', 'role': 'admin'},
     {'id': '3', 'first_name': 'Cy', 'last_name': 'Guest', 'email': 'cy@example.com', 'role': 'guest'},
-    {'id': '4', 'first_name': 'Dee', 'last_name': 'Nomail'},
+    {'id': '4', 'first_name': 'Dee', 'last_name': 'Nomail', 'email': None, 'role': None},
     {'id': '5', 'first_name': 'Eve', 'last_name': 'Gone', 'email': 'eve@example.com', 'active': False},
 ]
 TYPEFORM_PEOPLE = [
     {'user_id': '1', 'name': 'Ada Old', 'email': 'ada@example.com', 'role': 'contributor'},
     {'user_id': '2', 'name': 'Bo New', 'email': 'bo@example.com', 'role': 'owner'},
     {'user_id': '3', 'name': 'Cy Guest', 'email': 'cy@example.com', 'role': 'viewer'},
-    {'user_id': '4', 'name': 'Dee Nomail', 'role': 'contributor'},
+    {'user_id': '4', 'name': 'Dee Nomail', 'email': None, 'role': None},
     {'user_id': '5', 'name': 'Eve Gone', 'email': 'eve@example.com', 'role': 'contributor', 'status': 'inactive'},
 ]
 SURVEYMONKEY_PEOPLE = [
     {'id': '1', 'username': 'Ada Old', 'email': 'ada@example.com', 'type': 'full'},
     {'id': '3', 'username': 'Cy Guest', 'email': 'cy@example.com', 'type': 'viewer'},
-    {'id': '4', 'username': 'Dee Nomail', 'type': 'full'},
+    {'id': '4', 'username': 'Dee Nomail', 'email': None, 'type': None},
     {'id': '5', 'username': 'Eve Gone', 'email': 'eve@example.com', 'type': 'full', 'status': 'inactive'},
 ]
 
 # Zoe only filled in a form. She is in no team. With RESPONSES=1 the source has her answer.
 TYPEFORM_RESPONSES = {'items': [
-    {'response_id': 'r1', 'answers': [{'type': 'email', 'email': 'zoe@example.com'}]},
+    {'response_id': 'r1', 'answers': [
+        {'type': 'email', 'email': 'zoe@example.com', 'field': {'id': 'q1', 'ref': 'q1', 'type': 'email'}},
+    ]},
 ]}
 SURVEYMONKEY_RESPONSES = {'data': [
     {'id': 'r1', 'metadata': {'respondent': {'email': 'zoe@example.com'}}},
@@ -104,13 +106,18 @@ SOURCES = {
         'discover_all_data': {'counts': {}, 'totals': {'total_objects': 0}},
         'list_users': PROCESS_STREET_PEOPLE,
     }),
-    'rocketlane': ('RocketLaneClient', {'get_users': ROCKETLANE_PEOPLE}),
+    'rocketlane': ('RocketLaneClient', {
+        'get_users': ROCKETLANE_PEOPLE,
+        'get_customers': [{'name': 'A customer without an id'}],
+    }),
     'typeform': ('TypeformClient', {
         'get_workspaces': {'items': [{'id': 'w1', 'name': 'Work'}]},
         'get_workspace_members': TYPEFORM_PEOPLE,
         'get_themes': {},
         'get_forms': {'items': [{'id': 'f1'}] if os.getenv('RESPONSES') else []},
-        'get_form': {'id': 'f1', 'title': 'Contact'},
+        'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [
+            {'id': 'q1', 'ref': 'q1', 'type': 'email', 'title': 'Your address'},
+        ]},
         'get_responses': TYPEFORM_RESPONSES,
     }),
     'surveymonkey': ('SurveyMonkeyClient', {
@@ -189,6 +196,10 @@ def main():
     migrator = importlib.import_module('src.main')
     client_name, answers = SOURCES[vendor]
     setattr(migrator, client_name, lambda *args, **kwargs: Source(answers))
+    if vendor in ('pipefy', 'process-street'):
+        # Their run id is the time in seconds. With one id, --resume finds the run before it.
+        orchestrator = getattr(migrator, 'PipefyMigrationOrchestrator', None) or migrator.MigrationOrchestrator
+        orchestrator._generate_migration_id = lambda self: 'run'
     migrator.main()
 
 

@@ -45,10 +45,10 @@ class UserTransformer:
             Tallyfy member object
         """
         user_id = kissflow_user.get('Id', '')
-        email = kissflow_user.get('Email', '')
+        email = kissflow_user.get('Email') or ''
         
         # Map role
-        kissflow_role = kissflow_user.get('Role', 'member').lower()
+        kissflow_role = (kissflow_user.get('Role') or 'member').lower()
         tallyfy_role = self.ROLE_MAPPING.get(kissflow_role, kissflow_role)
         
         # Check if user has admin privileges in any module

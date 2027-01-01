@@ -193,6 +193,7 @@ class RocketLaneMigrationOrchestrator:
                 
         except Exception as e:
             logger.error(f"Phase {phase} failed: {e}")
+            results[phase] = {'error': str(e)}
             if not os.getenv('CONTINUE_ON_ERROR', 'false').lower() == 'true':
                 raise
         
@@ -200,7 +201,7 @@ class RocketLaneMigrationOrchestrator:
         self._generate_report(results, dry_run)
         
         logger.info("\n" + "=" * 80)
-        logger.info("🎉 Migration completed successfully!")
+        logger.info(f"Migration completed, errors: {self._count_errors(results)}")
         logger.info(f"Total time: {self._get_elapsed_time()}")
         logger.info("=" * 80)
     
@@ -806,6 +807,14 @@ class RocketLaneMigrationOrchestrator:
         
         return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
     
+    @staticmethod
+    def _count_errors(results: Dict[str, Any]) -> int:
+        """The phases that stopped, and the items that failed in the others"""
+        return sum(
+            ('error' in phase) + sum(part['failed'] for part in phase.values() if isinstance(part, dict) and 'failed' in part)
+            for phase in results.values()
+        )
+    
     def _generate_report(self, results: Dict[str, Any], dry_run: bool):
         """Generate comprehensive migration report"""
         report = {
@@ -819,7 +828,7 @@ class RocketLaneMigrationOrchestrator:
             'statistics': {
                 'tallyfy_resources': self.tallyfy_client.get_statistics(),
                 'ai_decisions': sum(len(r.get('ai_decisions', [])) for r in results.values()),
-                'errors': self.error_handler.get_error_summary()['total_errors']
+                'errors': self._count_errors(results)
             },
             'mappings': self.checkpoint_manager.get_all_id_mappings()
         }

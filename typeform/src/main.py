@@ -299,7 +299,7 @@ class TypeformMigrator:
                 continue
             try:
                 result = self.tallyfy.create_guest(user['email'], f"{user['first_name']} {user['last_name']}".strip())
-                user_mapping[user['email']] = result.get('id', '')
+                user_mapping[user['email']] = result['id']
                 logger.info(f"  ✓ Created guest: {user['email']}")
             except Exception as e:
                 logger.warning(f"Could not create guest user {user['email']}: {e}")
@@ -357,13 +357,11 @@ class TypeformMigrator:
                         for field in (blueprint.get('kickoff_form') or {}).get('fields', [])
                         if field
                     ]
-                    result = self.error_handler.with_retry(
-                        lambda: self.tallyfy.create_checklist(
-                            name=blueprint['name'],
-                            description=blueprint.get('description', ''),
-                            steps=blueprint.get('steps'),
-                            prerun=kickoff_fields or None,
-                        )
+                    result = self.tallyfy.create_checklist(
+                        name=blueprint['name'],
+                        description=blueprint.get('description', ''),
+                        steps=blueprint.get('steps'),
+                        prerun=kickoff_fields or None,
                     )
                     
                     if result:
@@ -459,24 +457,23 @@ class TypeformMigrator:
                         try:
                             # create_run takes discrete arguments, not the whole
                             # transformed process dict.
-                            result = self.error_handler.with_retry(
-                                lambda p=process: self.tallyfy.create_run(
-                                    checklist_id=p['checklist_id'],
-                                    name=p['name'],
-                                    prerun_data=p.get('prerun', {})
-                                )
+                            result = self.tallyfy.create_run(
+                                checklist_id=process['checklist_id'],
+                                name=process['name'],
+                                prerun_data=process.get('prerun', {})
                             )
                             
                             if result:
                                 instance_mapping[response_id] = result['id']
+                                self.stats['responses_migrated'] += 1
                                 logger.info(f"    ✓ Created process for response {response_id[:8]}")
                         except Exception as e:
                             logger.error(f"    ✗ Failed to create process: {e}")
+                            self.stats['errors'].append(f"Process creation: {e}")
                     else:
                         instance_mapping[response_id] = f"dry_run_instance_{len(instance_mapping)}"
+                        self.stats['responses_migrated'] += 1
                         logger.info(f"    [DRY RUN] Would create process for response {response_id[:8]}")
-                    
-                    self.stats['responses_migrated'] += 1
                     
                     # Add delay to avoid rate limits
                     if idx % 10 == 0:
