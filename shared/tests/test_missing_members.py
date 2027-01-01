@@ -332,6 +332,14 @@ def test_surveymonkey_lists_the_owner_of_the_token_once(tallyfy, tmp_path):
     assert sorted(listed) == [('Bo New', 'bo@example.com'), ('Dee Nomail', '')]
 
 
+@pytest.mark.parametrize('username', ['', None], ids=['empty', 'missing'])
+def test_surveymonkey_compares_no_empty_usernames(username, tallyfy, tmp_path):
+    people = json.dumps([{'username': username, 'refused': True}])
+    start('surveymonkey', tallyfy, tmp_path, PEOPLE=people, OWNER_USERNAME=json.dumps(username))
+    listed = [person['email'] for person in newest_report(tmp_path)['missing_members']]
+    assert sorted(listed) == ['', 'bo@example.com']
+
+
 def test_surveymonkey_lists_somebody_whose_details_it_refuses(tallyfy, tmp_path):
     people = [{'username': 'bo.new', 'email': 'bo@example.com', 'type': 'admin', 'refused': True},
               {'username': 'Cy New', 'email': 'cy@example.com', 'type': 'admin'}]

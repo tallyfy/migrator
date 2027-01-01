@@ -20,7 +20,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 PEOPLE = [{'id': str(number), 'email': f'person{number}@example.com'} for number in range(450)]
 GROUPS = [{'id': f'g{number}', 'name': f'Group {number}'} for number in range(120)]
 TEAMS = [{'id': 't1', 'name': 'Sales'}]
-MONDAY_PEOPLE = [{**person, 'kind': 'member', 'status': 'ACTIVE'} for person in PEOPLE]
+KINDS = ['admin', 'guest', 'view_only', 'member']
+MONDAY_PEOPLE = [{**person, 'kind': KINDS[min(number, 3)], 'status': 'ACTIVE'} for number, person in enumerate(PEOPLE)]
 SERVICE_USER = {'id': '900', 'email': 'service@example.com', 'kind': 'service_user', 'status': 'ACTIVE'}
 BOARDS = [{'id': 'b1', 'name': 'Deals', 'items_page': {'items': [{'id': 'i1', 'name': 'A deal'}]}}]
 
@@ -133,7 +134,7 @@ def test_monday_gives_everybody(monkeypatch):
 
 def test_monday_gives_the_kind_and_the_status_of_everybody(monkeypatch):
     client = client_of('monday', 'MondayClient', monday, monkeypatch)
-    assert {(user['kind'], user['status']) for user in client.get_users()} == {('member', 'ACTIVE')}
+    assert {(user['kind'], user['status']) for user in client.get_users()} == {(kind, 'ACTIVE') for kind in KINDS}
 
 
 def test_monday_takes_every_query_of_a_migration(monkeypatch):

@@ -131,7 +131,7 @@ def surveymonkey(client, method, address, **kwargs):
             for person in people if person['group'] == members
         ]}
     return {
-        '/users/me': {'username': 'work', 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
+        '/users/me': {'username': json.loads(os.getenv('OWNER_USERNAME', '"work"')), 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
         '/groups': {'data': [{'id': 'g1', 'name': 'Team'}, {'id': 'g2', 'name': 'Other team'}]},
         '/surveys': {'data': [{'id': 's1', 'title': 'Contact'}] if RESPONDENTS else []},
         '/surveys/s1/details': {'id': 's1', 'title': 'Contact', 'pages': [{'id': 'p1', 'questions': [
