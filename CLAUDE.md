@@ -330,7 +330,8 @@ Each `migrate.sh` of these migrators reads both switches with `shared/switches.s
 invitation switch counts only when it is typed. A dry run counts when `--dry-run` is typed,
 or when `DRY_RUN` is `true`, `1` or `yes` in the environment or in the `.env`. One of these
 is enough, and nothing turns it off again. `DRY_RUN` in the environment counts as well when
-you start python directly. There only pipefy, process-street and rocketlane read the `.env`.
+you start python directly. There only pipefy, process-street and rocketlane read the `.env`,
+and the environment wins over it, also when `DRY_RUN` is `false` or empty there.
 
 The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
 role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source
