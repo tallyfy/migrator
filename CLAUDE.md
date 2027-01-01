@@ -313,7 +313,8 @@ sure to hold back the invitations, so type `--dry-run` there.
 The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
 role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source
 account becomes `admin`. Somebody who owns or manages one workspace, board or process gets
-`standard`. A role the helper doesn't know becomes `light`, and the report says so.
+`standard`. A role the helper doesn't know becomes `light`, and the report says so. Somebody
+in several groups or workspaces gets the highest of these roles.
 
 Somebody who only filled in a form becomes a guest, and only once that form is a template in
 Tallyfy.
@@ -321,7 +322,7 @@ Tallyfy.
 `shared/tests/test_missing_members.py` runs each of these migrations against a local server.
 `shared/tests/test_start_scripts.py` runs each `migrate.sh`, and
 `shared/tests/test_source_people.py` checks that a source client reads every page of its
-people.
+people. SurveyMonkey's list has no address, role or status, so its client asks for each person.
 
 ## Tallyfy API Contract: CREATING form fields on a template
 

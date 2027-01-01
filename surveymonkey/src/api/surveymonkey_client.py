@@ -5,6 +5,7 @@ Handles interactions with SurveyMonkey API v3
 
 import requests
 import logging
+import time
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
@@ -140,8 +141,21 @@ class SurveyMonkeyClient:
         return {'data': self._paginate('/groups')}
 
     def get_group_members(self, group_id: str) -> Dict[str, Any]:
-        """Get members of a group"""
-        return {'data': self._paginate(f'/groups/{group_id}/members')}
+        """Get members of a group, each with address, role and status
+
+        The list only gives id and username. Somebody whose details can't be read
+        stays in it with details_unread.
+        """
+        members = []
+        for member in self._paginate(f'/groups/{group_id}/members'):
+            try:
+                members.append(self._make_request('GET', f"/groups/{group_id}/members/{member['id']}"))
+            except requests.RequestException:
+                logger.warning(f"Could not read the details of {member.get('username')}")
+                members.append({**member, 'details_unread': True})
+            # SurveyMonkey allows 120 requests a minute
+            time.sleep(0.5)
+        return {'data': members}
 
     # Discovery
     def discover_account(self) -> Dict[str, Any]:

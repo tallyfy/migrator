@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import re
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -34,7 +35,11 @@ def monday(path, asked, body):
 
 
 def surveymonkey(path, asked, body):
-    rows = {'/v3/groups': GROUPS, '/v3/groups/g1/members': PEOPLE}[path]
+    *_, members, number = path.split('/')
+    if members == 'members':
+        return PEOPLE[int(number)]
+    names = [{'id': person['id'], 'username': f"Person {person['id']}"} for person in PEOPLE]
+    rows = {'/v3/groups': GROUPS, '/v3/groups/g1/members': names}[path]
     page, size = int(asked.get('page', 1)), int(asked.get('per_page', 50))
     links = {'next': 'https://api.surveymonkey.com/v3/next'} if page * size < len(rows) else {}
     return {'data': page_of(rows, page, size), 'links': {'self': 'https://api.surveymonkey.com/v3', **links}}
@@ -72,9 +77,12 @@ def test_monday_gives_everybody(monkeypatch):
 
 
 def test_surveymonkey_gives_everybody(monkeypatch):
+    waits = []
+    monkeypatch.setattr(time, 'sleep', waits.append)
     client = client_of('surveymonkey', 'SurveyMonkeyClient', surveymonkey, monkeypatch)
     assert client.get_groups()['data'] == GROUPS
     assert client.get_group_members('g1')['data'] == PEOPLE
+    assert sum(waits) >= len(PEOPLE) / 120 * 60  # It allows 120 requests a minute.
 
 
 def test_typeform_gives_everybody(monkeypatch):

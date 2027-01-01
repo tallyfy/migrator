@@ -134,6 +134,8 @@ Continues from last checkpoint if migration was interrupted.
 
 The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in SurveyMonkey and role for Tallyfy. Only an administrator of the whole SurveyMonkey account gets the role `admin`. Their tasks stay unassigned.
 
+SurveyMonkey gives address and role only one person at a time, so the migration sends one request for each person in your team. SurveyMonkey allows a draft or private app 500 requests a day. Ask for a higher limit if your team is that large. When SurveyMonkey refuses the details of somebody, the report lists this person with the username and says so.
+
 A dry run gives you the same list, so you can invite those people before the real run.
 
 The migration can also send the invitations itself. Everyone it invites gets an email:
@@ -141,6 +143,8 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ```bash
 ./migrate.sh --invite-missing-members
 ```
+
+Tallyfy needs a first and a last name for an invitation, and SurveyMonkey gives only a username. Somebody whose username is a single word can't be invited this way. The report lists this person with the reason.
 
 ## AI-Powered Features
 

@@ -9,7 +9,7 @@ it invite them itself, and then each of them gets an email.
 import argparse
 import logging
 import os
-from typing import Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 
@@ -65,10 +65,11 @@ class MissingMembers:
         self.invited: List[Dict[str, str]] = []
 
     def member_id(self, email: Optional[str], first_name: Optional[str], last_name: Optional[str],
-                  role: Optional[str], active: bool = True) -> Optional[str]:
+                  role: Optional[str], active: bool = True, unread: bool = False) -> Optional[str]:
         """The id of the member with this address, or None when the person is missing.
 
-        The role is the one of the source system, under its own name.
+        The role is the one of the source system, under its own name. Somebody is unread
+        when the source system gave only the name and refused the rest.
         """
         email = (email or '').strip()
         member = member_by_email(self._send, email)
@@ -84,9 +85,11 @@ class MissingMembers:
         if not tallyfy_role:
             tallyfy_role = 'light'
             notes.append('Tallyfy has no such role for a member, so this person gets the lowest one.')
-        if not role:
+        if unread:
+            notes.append('The details of this person could not be read, so the address and the role are not known.')
+        if not role and not unread:
             notes.append('The source system gives no role for this person.')
-        if not email:
+        if not email and not unread:
             notes.append('The source system has no email address for this person.')
         if not active:
             notes.append('This person is not active in the source system.')
@@ -140,6 +143,21 @@ class MissingMembers:
             if not member:
                 raise
             return member['id']
+
+
+def highest_role_first(memberships: List[Dict[str, Any]], role_field: str) -> List[Dict[str, Any]]:
+    """Sorts memberships for somebody who is in several groups, because the first one counts.
+
+    An active membership comes before one that isn't, and one with a role before one without.
+    """
+    def rank(membership: Dict[str, Any]) -> Tuple[bool, bool, int]:
+        role = membership.get(role_field)
+        return (
+            (membership.get('status') or 'active') != 'active',
+            not role,
+            [*ROLES, None].index(_tallyfy_role(role)),
+        )
+    return sorted(memberships, key=rank)
 
 
 def _tallyfy_role(role: Optional[str]) -> Optional[str]:

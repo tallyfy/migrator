@@ -32,7 +32,7 @@ from src.utils.logger_config import setup_logger
 # surveymonkey vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
-from shared.missing_members import add_invite_switch, dry_run_is_set
+from shared.missing_members import add_invite_switch, dry_run_is_set, highest_role_first
 
 logger = setup_logger(__name__)
 
@@ -276,7 +276,7 @@ class SurveyMonkeyMigrator:
             logger.info(f"Organization config: {org_config['name']}")
 
         # Transform group members
-        members = list(discovery_data.get('group_members', []))
+        members = highest_role_first(discovery_data.get('group_members', []), 'type')
         if account.get('email') and account['email'] not in [member.get('email') for member in members]:
             # The person whose token this is. SurveyMonkey gives no role here.
             members.append({
@@ -294,7 +294,8 @@ class SurveyMonkeyMigrator:
                     first_name=user['first_name'],
                     last_name=user['last_name'],
                     role=user['role'],
-                    active=user['status'] == 'active'
+                    active=user['status'] == 'active',
+                    unread=member.get('details_unread', False)
                 )
                 if member_id:
                     user_mapping[user['email']] = member_id

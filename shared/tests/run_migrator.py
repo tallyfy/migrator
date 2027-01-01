@@ -73,10 +73,10 @@ TYPEFORM_PEOPLE = [
     {'user_id': '5', 'name': 'Eve Gone', 'email': 'eve@example.com', 'role': 'contributor', 'status': 'inactive'},
 ]
 SURVEYMONKEY_PEOPLE = [
-    {'id': '1', 'username': 'Ada Old', 'email': 'ada@example.com', 'type': 'full'},
-    {'id': '3', 'username': 'Cy Guest', 'email': 'cy@example.com', 'type': 'viewer'},
-    {'id': '4', 'username': 'Dee Nomail', 'email': None, 'type': None},
-    {'id': '5', 'username': 'Eve Gone', 'email': 'eve@example.com', 'type': 'full', 'status': 'inactive'},
+    {'username': 'Ada Old', 'email': 'ada@example.com', 'type': 'regular', 'status': 'active'},
+    {'username': 'Cy Guest', 'email': 'cy@example.com', 'type': 'viewer', 'status': 'active'},
+    {'username': 'Dee Nomail', 'email': None, 'type': None, 'status': 'active'},
+    {'username': 'Eve Gone', 'email': 'eve@example.com', 'type': 'regular', 'status': 'pending'},
 ]
 
 PEOPLE = {
@@ -95,7 +95,9 @@ TYPEFORM_RESPONSES = {'items': [
     for number, email in enumerate(RESPONDENTS)
 ]}
 SURVEYMONKEY_RESPONSES = {'data': [
-    {'id': f'r{number}', 'metadata': {'respondent': {'email': email}}} for number, email in enumerate(RESPONDENTS)
+    {'id': f'r{number}', 'metadata': {'respondent': {'email': email}},
+     'pages': [{'id': 'p1', 'questions': [{'id': 'q1', 'answers': [{'text': email}]}]}]}
+    for number, email in enumerate(RESPONDENTS)
 ]}
 
 MONDAY_BOARD = {
@@ -112,8 +114,33 @@ MONDAY_ITEM = {
     'updates': [{'id': 'n1', 'body': 'Called them', 'creator': {'id': '1', 'name': 'Ada Old'}}],
 }
 
+
+def surveymonkey(client, method, address, **kwargs):
+    """Answers in place of SurveyMonkey. Only the address of one person gives email, type and status."""
+    *_, members, number = address.split('/')
+    if members == 'members':
+        person = SURVEYMONKEY_PEOPLE[int(number)]
+        if person.get('refused'):
+            raise requests.HTTPError('403 Client Error')
+        return {'id': number, **person}
+    return {
+        '/users/me': {'username': 'work', 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
+        '/groups': {'data': [{'id': 'g1', 'name': 'Team'}]},
+        '/groups/g1/members': {'data': [
+            {'id': str(number), 'username': person['username'], 'href': f'https://example.com/members/{number}'}
+            for number, person in enumerate(SURVEYMONKEY_PEOPLE)
+        ]},
+        '/surveys': {'data': [{'id': 's1', 'title': 'Contact'}] if RESPONDENTS else []},
+        '/surveys/s1/details': {'id': 's1', 'title': 'Contact', 'pages': [{'id': 'p1', 'questions': [
+            {'id': 'q1', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': 'Your address'}]},
+        ]}]},
+        '/surveys/s1/responses/bulk': SURVEYMONKEY_RESPONSES,
+    }[address]
+
+
 # The source client each main.py uses, and what its methods answer, or a function that
-# gives the answer. Every other method answers [].
+# gives the answer. Every other method answers []. The client of SurveyMonkey is the real
+# one, and a function answers its requests.
 SOURCES = {
     'asana': ('AsanaClient', {
         'get_workspaces': [{'gid': 'w1', 'name': 'Work'}],
@@ -162,14 +189,7 @@ SOURCES = {
         ]},
         'get_responses': TYPEFORM_RESPONSES,
     }),
-    'surveymonkey': ('SurveyMonkeyClient', {
-        'get_me': {'username': 'work', 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
-        'get_groups': {'data': [{'id': 'g1'}]},
-        'get_group_members': {'data': SURVEYMONKEY_PEOPLE},
-        'get_surveys': {'data': [{'id': 's1'}] if RESPONDENTS else []},
-        'get_survey_details': {'id': 's1', 'title': 'Contact'},
-        'get_survey_responses': SURVEYMONKEY_RESPONSES,
-    }),
+    'surveymonkey': ('SurveyMonkeyClient', surveymonkey),
 }
 
 
@@ -247,7 +267,10 @@ def main():
         PEOPLE[vendor][:] = json.loads(os.environ['PEOPLE'])
     client_name, answers = SOURCES[vendor]
     client = getattr(migrator, client_name)
-    setattr(migrator, client_name, lambda *args, **kwargs: Source(client, answers))
+    if callable(answers):
+        client._make_request = answers
+    else:
+        setattr(migrator, client_name, lambda *args, **kwargs: Source(client, answers))
     if vendor in ('pipefy', 'process-street'):
         # Their run id is the time in seconds. With one id, --resume finds the run before it.
         orchestrator = getattr(migrator, 'PipefyMigrationOrchestrator', None) or migrator.MigrationOrchestrator

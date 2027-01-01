@@ -296,6 +296,34 @@ def test_only_an_administrator_of_the_account_is_an_admin(vendor, people, tallyf
         assert (person['source_role'], person['role']) == (source_role, role)
 
 
+@pytest.mark.parametrize('vendor, name, role, higher', [
+    ('typeform', 'name', 'role', 'owner'), ('surveymonkey', 'username', 'type', 'regular'),
+])
+def test_somebody_in_several_groups_is_invited_once_with_the_highest_role(
+        vendor, name, role, higher, tallyfy, tmp_path):
+    bo, cy, fay = [{'email': f'{first}@example.com', name: f'{first} New'} for first in ('bo', 'cy', 'fay')]
+    people = [
+        {**bo, role: 'viewer'}, {**bo, role: higher},
+        {**cy, role: higher, 'status': 'inactive'}, {**cy, role: 'viewer'},  # Active in the second one only.
+        fay, {**fay, role: 'viewer'},  # The first one gives no role.
+    ]
+    start(vendor, tallyfy, tmp_path, SWITCH, PEOPLE=json.dumps(people))
+    assert {i['email']: i['role'] for i in posted(tallyfy, f'{INSIDE}/users/invite')} == {
+        'bo@example.com': 'standard', 'cy@example.com': 'light', 'fay@example.com': 'light'}
+
+
+def test_surveymonkey_lists_somebody_whose_details_it_refuses(tallyfy, tmp_path):
+    people = [{'username': 'bo.new', 'email': 'bo@example.com', 'type': 'admin', 'refused': True},
+              {'username': 'Cy New', 'email': 'cy@example.com', 'type': 'admin'}]
+    run = start('surveymonkey', tallyfy, tmp_path, SWITCH, PEOPLE=json.dumps(people))
+    assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
+    missing, invited = people_in_report(tmp_path)
+    assert missing['bo.new'] == {
+        'name': 'bo.new', 'email': '', 'source_role': '', 'role': 'standard',
+        'note': 'The details of this person could not be read, so the address and the role are not known.'}
+    assert invited['Cy New']['role'] == 'admin'
+
+
 def test_only_a_member_is_mapped(tallyfy, tmp_path):
     """The other migrators have this test in their own folder."""
     start('rocketlane', tallyfy, tmp_path)
@@ -378,13 +406,16 @@ def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
 
 
 @pytest.mark.parametrize('vendor', ['typeform', 'surveymonkey'])
-def test_a_process_that_was_not_created_is_an_error(vendor, tallyfy, tmp_path):
+@pytest.mark.parametrize('refusal, processes, errors', [
+    (None, 1, 0), ((422, {'message': 'The given data was invalid.'}), 0, 1),
+], ids=['taken', 'refused'])
+def test_a_process_is_counted_and_a_refused_one_is_an_error(vendor, refusal, processes, errors, tallyfy, tmp_path):
     tallyfy.takes_any_template = True
-    tallyfy.refusal = 422, {'message': 'The given data was invalid.'}
+    tallyfy.refusal = refusal
     start(vendor, tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
     report = newest_report(tmp_path)
-    assert report['statistics']['responses_migrated'] == 0
-    assert len(report['errors']) == 1
+    assert len(posted(tallyfy, f'{INSIDE}/runs')) == 1
+    assert (report['statistics']['responses_migrated'], len(report['errors'])) == (processes, errors)
 
 
 def test_rocketlane_reports_how_many_items_failed(tallyfy, tmp_path):
