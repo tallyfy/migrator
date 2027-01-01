@@ -42,6 +42,8 @@ class Tallyfy(BaseHTTPRequestHandler):
         self.server.requests.append((self.path, body))
         if body.get('title') == self.server.lost_step:
             return None  # The connection ends here, without an answer.
+        if body.get('title') == self.server.broken_step:
+            return self._answer(500, {'message': 'Server Error'})
         if self.path == PROCESSES:
             return self._answer(201, {'data': {'id': 'r1'}})
         if self.path == f'{TEMPLATES}/t1/steps':
@@ -94,8 +96,10 @@ class Tallyfy(BaseHTTPRequestHandler):
 def tallyfy():
     server = HTTPServer(('127.0.0.1', 0), Tallyfy)
     server.requests, server.refused_steps = [], []
-    # What the next requests get, TAKEN or a 429 with this Retry-After. And the step that gets no answer.
-    server.too_many, server.lost_step = [], 'none'
+    # What the next requests get, TAKEN or a 429 with this Retry-After.
+    server.too_many = []
+    # The step that gets no answer, and the one that gets a 500.
+    server.lost_step = server.broken_step = 'none'
     server.url = f'http://127.0.0.1:{server.server_port}'
     thread = threading.Thread(target=server.serve_forever, args=(0.01,))
     thread.start()
@@ -195,15 +199,15 @@ class TestStepsOfATemplate:
 
     def test_are_sent_again_when_tallyfy_had_too_many_requests(self, vendor, tallyfy, waits):
         client = build_client(vendor, tallyfy)
-        tallyfy.too_many = [None, TAKEN, '20', '7']
+        tallyfy.too_many = [None, TAKEN, 'soon', '300']
         client.create_blueprint('Onboarding', steps=[{'name': 'Read it'}, {'name': 'Sign it'}])
-        assert waits == [60, 20, 7]
+        assert waits == [60, 60, 300]
         assert [body['title'] for _, body in tallyfy.requests] == ['Onboarding', 'Read it', 'Sign it']
         assert client.incomplete_templates == []
 
     def test_do_not_wait_for_ever(self, vendor, tallyfy, waits):
         client = build_client(vendor, tallyfy)
-        tallyfy.too_many = [TAKEN, '10', '20', '30', '40', '50', '86000']
+        tallyfy.too_many = [TAKEN, '10', '20', '30', '40', '50', '301']
         with pytest.raises(IncompleteTemplate):
             client.create_blueprint('Onboarding', steps=[{'name': 'Read it'}, {'name': 'Sign it'}])
         assert [body['title'] for _, body in tallyfy.requests] == ['Onboarding']
@@ -211,15 +215,17 @@ class TestStepsOfATemplate:
         assert client.incomplete_templates == [
             {'template': 'Onboarding', 'step': step, 'reason': 'Too Many Attempts.'} for step in ('Read it', 'Sign it')]
 
-    def test_go_on_after_a_lost_connection(self, vendor, tallyfy):
-        tallyfy.lost_step = 'Read it'
+    @pytest.mark.parametrize('fault, reason', [('lost_step', 'without response'), ('broken_step', 'Server Error')])
+    def test_are_not_sent_again_after_another_fault(self, vendor, fault, reason, tallyfy, waits):
+        """Tallyfy may have made the step all the same."""
+        setattr(tallyfy, fault, 'Read it')
         client = build_client(vendor, tallyfy)
         with pytest.raises(IncompleteTemplate):
             client.create_blueprint('Onboarding', steps=[{'name': 'Read it'}, {'name': 'Sign it'}])
-        # Tallyfy may have made the step all the same, so it isn't sent again.
         assert [body['title'] for _, body in tallyfy.requests] == ['Onboarding', 'Read it', 'Sign it']
-        (lost,) = client.incomplete_templates
-        assert lost['step'] == 'Read it' and 'without response' in lost['reason']
+        (failed,) = client.incomplete_templates
+        assert failed['step'] == 'Read it' and reason in failed['reason']
+        assert waits == []
 
     def test_are_missing_when_the_source_gives_none(self, vendor, tallyfy):
         client = build_client(vendor, tallyfy)

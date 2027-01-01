@@ -139,7 +139,10 @@ the reason under `incomplete_templates`. The same happens when the source gives 
 bpmn doesn't send its steps yet (#30).
 
 Tallyfy answers 429 when it gets too many requests. For a template, and for the steps that
-`post_template_with_steps()` sends, the shared code waits and sends the request again.
+`post_template_with_steps()` sends, the shared code waits as long as Tallyfy asks and sends
+the request again. It tries five times, and it gives up at once when Tallyfy asks for more
+than five minutes. bpmn, pipefy and process-street wait in their own `_make_request()`, for
+every request and without a limit on the tries.
 
 ### Kick-off field creation (fixed 2026-07; read this before touching a client)
 
@@ -326,8 +329,8 @@ other nine don't look up people, so they don't have it. A dry run sends no invit
 Each `migrate.sh` of these migrators reads both switches with `shared/switches.sh`. The
 invitation switch counts only when it is typed. A dry run counts when `--dry-run` is typed,
 or when `DRY_RUN` is `true`, `1` or `yes` in the environment or in the `.env`. One of these
-is enough, and nothing turns it off again. When you start python directly, `DRY_RUN` is only
-sure to hold back the invitations, so type `--dry-run` there.
+is enough, and nothing turns it off again. `DRY_RUN` in the environment counts as well when
+you start python directly. There only pipefy, process-street and rocketlane read the `.env`.
 
 The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
 role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source

@@ -222,12 +222,16 @@ class TestMissingPeople:
 
     @pytest.mark.parametrize('switches, settings', [(['--dry-run'], {}), ([], {'DRY_RUN': 'true'})],
                              ids=['switch', 'setting'])
-    def test_a_dry_run_lists_them_and_invites_nobody(self, vendor, switches, settings, tallyfy, tmp_path):
+    def test_a_dry_run_lists_them_and_makes_nothing(self, vendor, switches, settings, tallyfy, tmp_path):
         start(vendor, tallyfy, tmp_path, SWITCH, *switches, **settings)
         missing, invited = people_in_report(tmp_path)
         assert 'this is a dry run' in missing['Bo New']['note']
         assert sorted(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
         assert invited == {}
+        assert {where for method, where, body in tallyfy.requests if method == 'POST'} <= {
+            '/oauth/token', *(f'{INSIDE}/{name}/query' for name in ('users', 'checklists', 'runs'))}
+        if vendor in ('pipefy', 'process-street', 'rocketlane'):  # Their sources have no template here.
+            assert newest_report(tmp_path)['dry_run'] is True
         assert posted(tallyfy, f'{INSIDE}/users/invite') == []
 
     @pytest.mark.parametrize('refusal', [

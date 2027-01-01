@@ -152,11 +152,13 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 ### A template without all of its steps
 
-The migration creates a template and then its steps, one by one. When a step fails, the others are still sent, and the template stays in Tallyfy without that step. The migration doesn't count such a template as migrated and starts no process from it. The report names the template, the step and the reason under `incomplete_templates`. A template for which Monday.com gave no steps at all is there too. A dry run creates nothing, so it can't tell you about either.
+The migration creates a template and then its steps, one by one. When a step fails, the others are still sent, and the template stays in Tallyfy without that step. The migration doesn't count such a template as migrated and starts no process from it. The report names the template, the step and the reason under `incomplete_templates`. A dry run creates nothing, so it can't tell you about it.
 
 ### Running the migration a second time
 
-A second run creates every template again, also the complete ones. Delete the templates of the first run in Tallyfy before you start it. Otherwise you have them twice.
+After a run that finished, the next run creates every template again, also the complete ones. Delete the templates of the first run in Tallyfy before you start it. Otherwise you have them twice.
+
+After a run that stopped midway, the next run skips the boards that were finished, with or without `--resume`. Their ids are in `.monday_migration/processed_items.json`. Keep the templates of these boards and delete the others, because the next run creates those again. To begin from the start, delete all of them and the folder `.monday_migration`.
 
 ## Architecture
 

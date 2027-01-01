@@ -152,6 +152,8 @@ The migration creates a template and then its steps, one by one. When a step fai
 
 A second run creates every template again, also the complete ones. Delete the templates of the first run in Tallyfy before you start it. Otherwise you have them twice.
 
+The same goes after a run that stopped midway. Only when you stopped it yourself, after it had created all templates, does `--resume` keep them.
+
 ## 🔄 Advanced Features
 
 ### Resume Interrupted Migration

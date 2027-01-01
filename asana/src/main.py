@@ -23,7 +23,7 @@ from utils.progress_tracker import ProgressTracker
 from utils.validator import MigrationValidator
 from utils.logger_config import setup_logger
 from utils.checkpoint import CheckpointManager
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
 
 logger = logging.getLogger(__name__)
 
@@ -809,7 +809,7 @@ def main():
         # Run migration
         results = orchestrator.run(
             phases=args.phases,
-            dry_run=args.dry_run,
+            dry_run=args.dry_run or dry_run_is_set(),
             resume=args.resume,
             report_only=args.report_only,
             invite_missing_members=args.invite_missing_members

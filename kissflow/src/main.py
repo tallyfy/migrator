@@ -23,7 +23,7 @@ from src.utils.progress_tracker import ProgressTracker
 from src.utils.validator import Validator
 from src.utils.checkpoint_manager import CheckpointManager
 from src.utils.error_handler import ErrorHandler
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
 
 # Configure logging
 logging.basicConfig(
@@ -768,7 +768,7 @@ def main():
         config = json.load(f)
     
     # Override with command line arguments
-    config['dry_run'] = args.dry_run
+    config['dry_run'] = args.dry_run or dry_run_is_set()
     config['report_only'] = args.report_only
     config['instance_limit'] = args.instance_limit
     config['invite_missing_members'] = args.invite_missing_members

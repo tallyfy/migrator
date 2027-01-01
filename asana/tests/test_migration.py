@@ -163,6 +163,17 @@ class TestSectionsOfAProject(unittest.TestCase):
             'First week - Start', 'Meet the team', 'First week - Complete'])
 
 
+class TestTaskWithoutAName(unittest.TestCase):
+
+    def test_does_not_stop_its_project(self):
+        """In Asana a task can have an empty name."""
+        project = {'gid': 'p1', 'name': 'Onboarding', 'team': {}}
+        tasks = [{'gid': 't1', 'name': 'Meet the team'}, {'gid': 't2', 'name': ''}]
+        blueprint = TemplateTransformer().transform_project_to_blueprint(project, [], tasks, [])
+        self.assertEqual([step['name'] for step in blueprint['steps']], ['Meet the team', 'Untitled Task'])
+        self.assertTrue(MigrationValidator().validate_blueprint(blueprint))
+
+
 class TestMigrationValidator(unittest.TestCase):
     """Pre-migration validation."""
 

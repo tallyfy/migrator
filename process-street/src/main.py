@@ -40,7 +40,7 @@ from shared.form_field_values import (
     reshape_assignee_values,
 )
 from shared.kickoff_fields import KickoffFieldCache
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
 from shared.prerun_encoder import build_prerun_payload, resolve_capture
 
 logger = logging.getLogger(__name__)
@@ -1069,7 +1069,7 @@ def main():
         # Run migration
         orchestrator.run(
             phases=phases,
-            dry_run=args.dry_run,
+            dry_run=args.dry_run or dry_run_is_set(),
             resume=args.resume,
             workflow_id=args.workflow_id,
             invite_missing_members=args.invite_missing_members

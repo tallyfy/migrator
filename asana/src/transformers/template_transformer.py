@@ -309,7 +309,7 @@ class TemplateTransformer:
         
         step = {
             'order': order,
-            'name': task.get('name', 'Untitled Task'),
+            'name': task.get('name') or 'Untitled Task',
             'type': step_type,
             'description': task.get('notes', ''),
             "assignees_form": self._transform_assignee(task.get("assignees_form")),

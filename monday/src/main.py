@@ -18,7 +18,7 @@ from .utils.progress_tracker import ProgressTracker
 from .utils.validator import Validator
 from .utils.checkpoint_manager import CheckpointManager
 from .utils.error_handler import ErrorHandler
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
 
 # Configure logging
 logging.basicConfig(
@@ -848,7 +848,7 @@ def main():
         migrator = MondayMigrator(
             monday_client=monday_client,
             tallyfy_client=tallyfy_client,
-            dry_run=args.dry_run,
+            dry_run=args.dry_run or dry_run_is_set(),
             report_only=args.report_only,
             invite_missing_members=args.invite_missing_members
         )

@@ -34,7 +34,7 @@ from utils.logger_config import setup_logging
 # rocketlane/src, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
 
 logger = logging.getLogger(__name__)
 
@@ -940,7 +940,7 @@ def main():
         
         # Run migration
         orchestrator.run(
-            dry_run=args.dry_run,
+            dry_run=args.dry_run or dry_run_is_set(),
             resume=args.resume,
             phases=phases,
             invite_missing_members=args.invite_missing_members
