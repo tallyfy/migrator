@@ -1,9 +1,9 @@
 """
-What a migration does with a template whose steps Tallyfy refuses.
+What a migration does with a template whose steps are missing in Tallyfy.
 
-Each migrator runs from its command line, as in test_missing_members.py. It doesn't count
-such a template as migrated, names it in the report with the steps, and starts no process
-from it.
+Tallyfy refuses them, or the source gives none. Each migrator runs from its command line,
+as in test_missing_members.py. It doesn't count such a template as migrated, names it in
+the report, and starts no process from it.
 """
 
 import json
@@ -30,6 +30,11 @@ TEMPLATES = {
 }
 # The made-up monday gives its board for both workspaces.
 SWITCHES = {'monday': ['--workspace-ids', 'w1']}
+# A template without steps, and the source that gives it. A board of monday always has a step.
+WITHOUT_STEPS = {
+    'asana': ('Onboarding', {'get_tasks': []}),
+    'kissflow': ('Purchase', {'get_process_workflow': {'Steps': []}}),
+}
 
 
 def migrated(vendor, folder):
@@ -73,6 +78,16 @@ class TestStepsOfAMigration:
         assert migrated(vendor, tmp_path) == 0
 
 
+@pytest.mark.parametrize('vendor', sorted(WITHOUT_STEPS))
+def test_a_template_without_steps_is_incomplete(vendor, tallyfy, tmp_path):
+    template, source = WITHOUT_STEPS[vendor]
+    start(vendor, tallyfy, tmp_path, SOURCE=json.dumps(source))
+    assert template in [body['title'] for body in posted(tallyfy, f'{INSIDE}/checklists')]
+    assert incomplete(tmp_path) == [{'template': template, 'step': '', 'reason': 'The source gave no steps for it.'}]
+    assert migrated(vendor, tmp_path) == len(TEMPLATES[vendor]) - 1
+    assert posted(tallyfy, f'{INSIDE}/runs') == []
+
+
 @pytest.mark.parametrize('refuses, started', [(False, 1), (True, 0)], ids=['complete', 'incomplete'])
 class TestProcessOfATemplate:
 
@@ -80,6 +95,8 @@ class TestProcessOfATemplate:
         tallyfy.refuses_steps = refuses
         start('kissflow', tallyfy, tmp_path)
         assert len(posted(tallyfy, f'{INSIDE}/runs')) == started
+        counted = re.search(r'\nINSTANCES:\n.*\n  Migrated: (\d)', newest_text(tmp_path))
+        assert int(counted.group(1)) == started
 
     def test_monday_skips_the_items_of_an_incomplete_one(self, refuses, started, tallyfy, tmp_path):
         tallyfy.refuses_steps = refuses

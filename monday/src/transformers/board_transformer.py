@@ -106,7 +106,7 @@ class BoardTransformer:
         Returns:
             Formatted description
         """
-        description = board.get('description', '')
+        description = board.get('description') or ''
         
         # Add paradigm shift warning based on view type
         if primary_view == 'kanban':
@@ -592,15 +592,13 @@ This board used Table view in Monday.com. In Tallyfy:
         Returns:
             Tallyfy permission configuration
         """
-        permissions = board.get('permissions', {})
-        
         # Map Monday.com permissions to Tallyfy
         return {
             'visibility': 'private' if board.get('board_kind') == 'private' else 'organization',
             'admins': [],  # Would need to map from board owners
             'members': [],  # Would need to map from board members
             'viewers': [],  # Would need to map from board viewers
-            'can_edit': permissions.get('everyone_can_edit', False)
+            'can_edit': board.get('permissions') == 'everyone'
         }
     
     def _document_automations(self, automations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

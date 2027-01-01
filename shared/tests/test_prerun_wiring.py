@@ -344,7 +344,7 @@ class TestKissflowClientResolvesPrerun:
 
             def post(self, url, json=None, **kwargs):
                 self.posted.append(json)
-                return FakeResponse({'id': 'run_1'})
+                return FakeResponse({'data': {'id': 'run_1'}})
 
         client = module.TallyfyClient('token', 'org_1')
         client.session = FakeSession()

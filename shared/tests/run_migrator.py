@@ -5,6 +5,7 @@ Runs one migrator from its command line, with a made-up source system.
 
 Every request goes to the local address, whatever host the migrator names, so no
 real account is ever touched. Files are written in the working directory.
+SOURCE, as JSON, changes what the methods of the source client answer.
 """
 
 import importlib
@@ -101,7 +102,8 @@ SURVEYMONKEY_RESPONSES = {'data': [
 ]}
 
 MONDAY_BOARD = {
-    'id': 'b1', 'name': 'Sales', 'board_kind': 'public', 'state': 'active', 'workspace_id': 'w1', 'views': [],
+    'id': 'b1', 'name': 'Sales', 'description': None, 'board_kind': 'public', 'state': 'active', 'workspace_id': 'w1',
+    'permissions': 'everyone', 'views': [],
     'groups': [{'id': 'g1', 'title': 'Open', 'position': '1'}],
     'tags': [{'name': 'urgent'}],
     'columns': [
@@ -283,6 +285,7 @@ def main():
     if callable(answers):
         client._make_request = answers
     else:
+        answers.update(json.loads(os.getenv('SOURCE', '{}')))
         setattr(migrator, client_name, lambda *args, **kwargs: Source(client, answers))
     if vendor in ('pipefy', 'process-street'):
         # Their run id is the time in seconds. With one id, --resume finds the run before it.

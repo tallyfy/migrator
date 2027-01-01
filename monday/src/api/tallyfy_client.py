@@ -215,7 +215,7 @@ class TallyfyClient:
             
         response = self.session.post(f"{self.base_url}/organizations/{self.organization_id}/runs", json=payload)
         response.raise_for_status()
-        return response.json()
+        return response.json()['data']
     
     def update_task(self, task_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
         """Update a task.

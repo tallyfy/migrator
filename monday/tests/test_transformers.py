@@ -227,9 +227,7 @@ class TestBoardTransformer(unittest.TestCase):
             'id': '111',
             'name': 'Private Board',
             'board_kind': 'private',
-            'permissions': {
-                'everyone_can_edit': False
-            },
+            'permissions': 'owners',
             'groups': [],
             'columns': []
         }
@@ -238,6 +236,17 @@ class TestBoardTransformer(unittest.TestCase):
         
         self.assertEqual(result['permissions']['visibility'], 'private')
         self.assertFalse(result['permissions']['can_edit'])
+        
+        result = self.transformer.transform_board_to_blueprint({**board, 'permissions': 'everyone'})
+        self.assertTrue(result['permissions']['can_edit'])
+    
+    def test_a_board_without_a_description(self):
+        """monday gives null for it."""
+        board = {'id': '111', 'name': 'Sales', 'description': None, 'permissions': 'everyone', 'groups': [], 'columns': []}
+        
+        result = self.transformer.transform_board_to_blueprint(board)
+        
+        self.assertNotIn('None', result['description'])
 
 
 class TestUserTransformer(unittest.TestCase):

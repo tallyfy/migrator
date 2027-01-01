@@ -396,7 +396,7 @@ class TallyfyClient:
                 prerun = prerun_obj
             process_data['prerun'] = dict(prerun)
         
-        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/runs', json=process_data)
+        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/runs', json=process_data)['data']
         
         self.stats['data_imported'].setdefault('processes', 0)
         self.stats['data_imported']['processes'] += 1

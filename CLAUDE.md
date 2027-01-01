@@ -130,12 +130,16 @@ refuses a template without a `title` or a `type`, and the function sets both. It
 `summary`, which is the API's name for it. Don't send an `id` for a new form field. Tallyfy
 gives a field its id, and refuses one that it doesn't know.
 
-Tallyfy answers with the new template, step or field inside `data`. Read the id there,
-because the next request needs it. `steps` in the body of a template are ignored, so each
-step needs its own request. asana, kissflow and monday make a template and its steps with
-`post_template_with_steps()`. When Tallyfy refuses a step, the other steps are still sent.
-The template then counts as failed, no process starts from it, and the report names the step
-and the reason under `incomplete_templates`. bpmn doesn't send its steps yet (#30).
+Tallyfy answers with the new template, step, field or process inside `data`. Read the id
+there, because the next request needs it. `steps` in the body of a template are ignored, so
+each step needs its own request. asana, kissflow and monday make a template and its steps
+with `post_template_with_steps()`. When a step fails, the other steps are still sent. The
+template then counts as failed, no process starts from it, and the report names the step and
+the reason under `incomplete_templates`. The same happens when the source gives no steps.
+bpmn doesn't send its steps yet (#30).
+
+Tallyfy answers 429 when it gets too many requests. For a template, and for the steps that
+`post_template_with_steps()` sends, the shared code waits and sends the request again.
 
 ### Kick-off field creation (fixed 2026-07; read this before touching a client)
 

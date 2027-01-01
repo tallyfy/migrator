@@ -137,6 +137,11 @@ class TemplateTransformer:
         
         return form_fields
     
+    def _tasks_of(self, section: Dict[str, Any], tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """The tasks of this section. Asana names it in each membership of a task."""
+        return [task for task in tasks
+                if any((membership.get('section') or {}).get('gid') == section['gid'] for membership in task['memberships'])]
+    
     def _transform_board_layout(self, sections: List[Dict[str, Any]],
                                tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Transform Kanban board layout to sequential steps.
@@ -158,9 +163,7 @@ class TemplateTransformer:
             section_gid = section.get('gid')
             
             # Get tasks in this section
-            section_tasks = [t for t in tasks 
-                           if any(s.get('gid') == section_gid 
-                                 for s in t.get('memberships', []))]
+            section_tasks = self._tasks_of(section, tasks)
             
             # Create step group for this board column
             # Entry step - notification when entering this phase
@@ -259,10 +262,7 @@ class TemplateTransformer:
         # Group tasks by section
         if sections:
             for section in sections:
-                section_gid = section.get('gid')
-                section_tasks = [t for t in tasks 
-                               if any(s.get('gid') == section_gid 
-                                     for s in t.get('memberships', []))]
+                section_tasks = self._tasks_of(section, tasks)
                 
                 if section_tasks:
                     # Add section header as informational step

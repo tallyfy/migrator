@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -20,6 +21,8 @@ from test_tallyfy_queries import OAUTH_VENDORS, ORG, REPORT_VENDORS, TOKEN_VENDO
 from shared.templates import IncompleteTemplate
 
 TEMPLATES = f'/api/organizations/{ORG}/checklists'
+PROCESSES = f'/api/organizations/{ORG}/runs'
+TAKEN = 'taken'
 TYPES = ['procedure', 'form', 'document']
 STEP_TYPES = ['task', 'approval', 'expiring', 'email', 'expiring_email']
 LONGEST_TITLE = 250
@@ -33,7 +36,14 @@ class Tallyfy(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if self.path == '/oauth/token':
             return self._answer(200, {'access_token': 'token', 'expires_in': 3600})
+        retry_after = self.server.too_many.pop(0) if self.server.too_many else TAKEN
+        if retry_after != TAKEN:
+            return self._answer(429, {'message': 'Too Many Attempts.'}, retry_after)
         self.server.requests.append((self.path, body))
+        if body.get('title') == self.server.lost_step:
+            return None  # The connection ends here, without an answer.
+        if self.path == PROCESSES:
+            return self._answer(201, {'data': {'id': 'r1'}})
         if self.path == f'{TEMPLATES}/t1/steps':
             return self._create_step(body)
         if self.path == f'{TEMPLATES}/t1/steps/s1/captures' and 'id' not in body:
@@ -67,10 +77,12 @@ class Tallyfy(BaseHTTPRequestHandler):
             return self._answer(422, {'message': 'The given data was invalid.', 'errors': errors})
         self._answer(201, {'data': {'id': 's1', 'title': body['title']}})
 
-    def _answer(self, status, body):
+    def _answer(self, status, body, retry_after=None):
         payload = json.dumps(body).encode()
         self.send_response(status)
         self.send_header('Content-Length', str(len(payload)))
+        if retry_after:
+            self.send_header('Retry-After', retry_after)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -82,6 +94,8 @@ class Tallyfy(BaseHTTPRequestHandler):
 def tallyfy():
     server = HTTPServer(('127.0.0.1', 0), Tallyfy)
     server.requests, server.refused_steps = [], []
+    # What the next requests get, TAKEN or a 429 with this Retry-After. And the step that gets no answer.
+    server.too_many, server.lost_step = [], 'none'
     server.url = f'http://127.0.0.1:{server.server_port}'
     thread = threading.Thread(target=server.serve_forever, args=(0.01,))
     thread.start()
@@ -91,13 +105,21 @@ def tallyfy():
     server.server_close()
 
 
-def create(vendor, tallyfy, title, fields=(), **more):
+@pytest.fixture
+def waits(monkeypatch):
+    """How long a client waits each time, without waiting. The pauses between two requests aren't in it."""
+    seconds = []
+    monkeypatch.setattr(time, 'sleep', lambda wait: seconds.append(wait) if wait >= 1 else None)
+    return seconds
+
+
+def create(vendor, tallyfy, title, fields=(), steps=({'name': 'Read it'},)):
     client = build_client(vendor, tallyfy)
     if vendor in OAUTH_VENDORS:
         prerun = client.build_prerun_fields(list(fields))
         return client.create_checklist({'title': title, 'description': 'For new people', 'prerun': prerun})
     create_template = client.create_blueprint if vendor in TOKEN_VENDORS else client.create_checklist
-    return create_template(title, 'For new people', prerun=list(fields), **more)
+    return create_template(title, 'For new people', prerun=list(fields), steps=list(steps))
 
 
 @pytest.mark.parametrize('vendor', OAUTH_VENDORS + TOKEN_VENDORS + REPORT_VENDORS)
@@ -105,7 +127,7 @@ class TestCreateTemplate:
 
     def test_tallyfy_takes_it_and_the_client_reads_its_id(self, vendor, tallyfy):
         assert create(vendor, tallyfy, 'Onboarding')['id'] == 't1'
-        (_, sent), = tallyfy.requests
+        _, sent = tallyfy.requests[0]
         assert (sent['title'], sent['type'], sent['summary']) == ('Onboarding', 'procedure', 'For new people')
 
     @pytest.mark.parametrize('name, title', [
@@ -116,8 +138,13 @@ class TestCreateTemplate:
 
     def test_its_kick_off_fields_go_with_it(self, vendor, tallyfy):
         create(vendor, tallyfy, 'Onboarding', [FIELD])
-        (_, sent), = tallyfy.requests
+        _, sent = tallyfy.requests[0]
         assert [(field['label'], field['field_type']) for field in sent['prerun']] == [('Your address', 'email')]
+
+    def test_it_is_sent_again_when_tallyfy_had_too_many_requests(self, vendor, tallyfy, waits):
+        tallyfy.too_many = ['30']
+        assert create(vendor, tallyfy, 'Onboarding')['id'] == 't1'
+        assert waits == [30]
 
 
 @pytest.mark.parametrize('vendor', TOKEN_VENDORS + REPORT_VENDORS)
@@ -151,19 +178,57 @@ class TestStepsOfATemplate:
         _, sent = tallyfy.requests[1]
         assert (sent['title'], sent['step_type']) == (title, step_type)
 
-    def test_are_all_sent_and_the_refused_ones_are_told(self, vendor, tallyfy):
+    def test_are_all_sent_and_the_refused_ones_are_told(self, vendor, tallyfy, waits):
         tallyfy.refused_steps = ['Read it', 'Burn it']
         client = build_client(vendor, tallyfy)
         with pytest.raises(IncompleteTemplate) as told:
             client.create_blueprint('Onboarding', steps=[{'name': name} for name in ('Read it', 'Sign it', 'Burn it')])
         assert [step['title'] for _, step in tallyfy.requests[1:]] == ['Read it', 'Sign it', 'Burn it']
+        assert waits == []
         reason = 'The title has a word that is not allowed.'
         assert client.incomplete_templates == [
             {'template': 'Onboarding', 'step': 'Read it', 'reason': reason},
             {'template': 'Onboarding', 'step': 'Burn it', 'reason': reason}]
         assert str(told.value) == (
             'The template "Onboarding" is in Tallyfy, but it is incomplete. '
-            f'Steps that Tallyfy refused: "Read it" ({reason}), "Burn it" ({reason})')
+            f'Step "Read it": {reason} Step "Burn it": {reason}')
+
+    def test_are_sent_again_when_tallyfy_had_too_many_requests(self, vendor, tallyfy, waits):
+        client = build_client(vendor, tallyfy)
+        tallyfy.too_many = [None, TAKEN, '20', '7']
+        client.create_blueprint('Onboarding', steps=[{'name': 'Read it'}, {'name': 'Sign it'}])
+        assert waits == [60, 20, 7]
+        assert [body['title'] for _, body in tallyfy.requests] == ['Onboarding', 'Read it', 'Sign it']
+        assert client.incomplete_templates == []
+
+    def test_do_not_wait_for_ever(self, vendor, tallyfy, waits):
+        client = build_client(vendor, tallyfy)
+        tallyfy.too_many = [TAKEN, '10', '20', '30', '40', '50', '86000']
+        with pytest.raises(IncompleteTemplate):
+            client.create_blueprint('Onboarding', steps=[{'name': 'Read it'}, {'name': 'Sign it'}])
+        assert [body['title'] for _, body in tallyfy.requests] == ['Onboarding']
+        assert waits == [10, 20, 30, 40]
+        assert client.incomplete_templates == [
+            {'template': 'Onboarding', 'step': step, 'reason': 'Too Many Attempts.'} for step in ('Read it', 'Sign it')]
+
+    def test_go_on_after_a_lost_connection(self, vendor, tallyfy):
+        tallyfy.lost_step = 'Read it'
+        client = build_client(vendor, tallyfy)
+        with pytest.raises(IncompleteTemplate):
+            client.create_blueprint('Onboarding', steps=[{'name': 'Read it'}, {'name': 'Sign it'}])
+        # Tallyfy may have made the step all the same, so it isn't sent again.
+        assert [body['title'] for _, body in tallyfy.requests] == ['Onboarding', 'Read it', 'Sign it']
+        (lost,) = client.incomplete_templates
+        assert lost['step'] == 'Read it' and 'without response' in lost['reason']
+
+    def test_are_missing_when_the_source_gives_none(self, vendor, tallyfy):
+        client = build_client(vendor, tallyfy)
+        with pytest.raises(IncompleteTemplate) as told:
+            client.create_blueprint('Onboarding')
+        assert [body['title'] for _, body in tallyfy.requests] == ['Onboarding']
+        reason = 'The source gave no steps for it.'
+        assert client.incomplete_templates == [{'template': 'Onboarding', 'step': '', 'reason': reason}]
+        assert str(told.value) == f'The template "Onboarding" is in Tallyfy, but it is incomplete. {reason}'
 
     def test_are_read_before_the_template_is_made(self, vendor, tallyfy):
         with pytest.raises(TypeError):
@@ -177,6 +242,14 @@ def test_the_id_of_a_step_and_of_its_field_is_read(vendor, tallyfy):
     client = build_client(vendor, tallyfy)
     step = client.create_step('t1', {'title': 'Read it'})
     assert client.create_step_capture('t1', step['id'], FIELD)['id'] == 'f1'
+
+
+@pytest.mark.parametrize('vendor', OAUTH_VENDORS + TOKEN_VENDORS)
+def test_the_id_of_a_process_is_read(vendor, tallyfy):
+    """Without it the process is in Tallyfy and the report calls it failed."""
+    client = build_client(vendor, tallyfy)
+    process = ({'checklist_id': 't1', 'title': 'Jane Doe'},) if vendor in OAUTH_VENDORS else ('t1', 'Jane Doe')
+    assert client.create_process(*process)['id'] == 'r1'
 
 
 @pytest.mark.parametrize('body, refused', [

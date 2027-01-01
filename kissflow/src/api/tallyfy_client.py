@@ -256,7 +256,7 @@ class TallyfyClient:
 
         response = self.session.post(f"{self.base_url}/organizations/{self.organization_id}/runs", json=payload)
         response.raise_for_status()
-        return response.json()
+        return response.json()['data']
 
     def _resolve_prerun(self, checklist_id: str, data: Any) -> Dict[str, Any]:
         """
