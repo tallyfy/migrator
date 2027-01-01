@@ -99,11 +99,7 @@ KNOWN_MISSING = [
     ('process-street', 'UserTransformer', 'get_statistics'),
     ('rocketlane', 'AIClient', 'assess_form_complexity'),
     ('rocketlane', 'AIClient', 'test_connection'),
-    ('rocketlane', 'CheckpointManager', 'get_all_mappings'),
-    ('rocketlane', 'CheckpointManager', 'get_mapping_summary'),
     ('rocketlane', 'CheckpointManager', 'load_checkpoint'),
-    ('rocketlane', 'ErrorHandler', 'get_error_count'),
-    ('rocketlane', 'ErrorHandler', 'handle_error'),
     ('rocketlane', 'InstanceTransformer', 'transform_time_entry_to_comment'),
     ('rocketlane', 'RocketLaneClient', 'get_project_template'),
     ('rocketlane', 'TallyfyClient', 'create_comment'),
@@ -114,7 +110,6 @@ KNOWN_MISSING = [
     ('rocketlane', 'TemplateTransformer', 'transform_simple_form'),
     ('rocketlane', 'UserTransformer', 'transform_customer_to_guest'),
     ('rocketlane', 'UserTransformer', 'transform_customer_to_organization'),
-    ('rocketlane', 'UserTransformer', 'transform_user'),
     ('trello', 'CheckpointManager', 'get_last_completed_phase'),
     ('trello', 'CheckpointManager', 'save_phase_checkpoint'),
     ('trello', 'ErrorHandler', 'handle_critical_error'),
@@ -194,7 +189,7 @@ def _ghosts(vendor):
     # elsewhere in the file (typically in main(), then handed to the
     # orchestrator's __init__). Without this the whole attribute is invisible
     # -- monday assigns every one of its clients this way, so it had zero
-    # entries here while calling a create_user() that does not exist.
+    # entries here while calling a method that does not exist.
     for _ in range(3):  # resolve short chains, e.g. a = b; self.c = a
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Name)):

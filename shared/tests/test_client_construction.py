@@ -28,7 +28,7 @@ fine and every name in it is defined. It is only wrong at bind time.
 
 An `api_url` variant deserves a specific note. The client stores
 `self.base_url = base_url.rstrip('/')` and then builds
-`f"{self.base_url}/api/users"`, so it appends `/api` itself. Those three call
+`f"{self.base_url}/api/..."`, so it appends `/api` itself. Those three call
 sites also passed a default of `https://api.tallyfy.com/api`, which would have
 produced `/api/api/...` had the keyword been right. The signature's own
 default is the bare root, which is the value now passed.

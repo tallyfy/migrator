@@ -100,6 +100,7 @@ DRY_RUN=""
 PIPE_ID=""
 SKIP_TABLES=""
 REPORT_ONLY=""
+INVITE_MISSING_MEMBERS=""
 HELP=""
 
 while [[ $# -gt 0 ]]; do
@@ -117,6 +118,11 @@ while [[ $# -gt 0 ]]; do
         --skip-tables)
             SKIP_TABLES="--skip-tables"
             echo -e "${YELLOW}Skipping database table migration${NC}"
+            shift
+            ;;
+        --invite-missing-members)
+            INVITE_MISSING_MEMBERS="--invite-missing-members"
+            echo -e "${YELLOW}Inviting the people who are not in Tallyfy yet. Each of them gets an email${NC}"
             shift
             ;;
         --report-only)
@@ -143,6 +149,9 @@ if [ "$HELP" = "true" ]; then
     echo "  --pipe-id ID     Migrate specific pipe only"
     echo "  --skip-tables    Skip database table migration"
     echo "  --report-only    Generate migration report only"
+    echo "  --invite-missing-members"
+    echo "                   Invite the people who are not in Tallyfy yet."
+    echo "                   Each of them gets an email"
     echo "  --help           Show this help message"
     echo ""
     echo "Environment:"
@@ -187,7 +196,7 @@ echo "Timestamp: $(date)"
 echo ""
 
 # Build command
-CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN $PIPE_ID $SKIP_TABLES $REPORT_ONLY"
+CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN $PIPE_ID $SKIP_TABLES $REPORT_ONLY $INVITE_MISSING_MEMBERS"
 
 # Execute
 $CMD

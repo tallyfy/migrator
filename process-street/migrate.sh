@@ -104,6 +104,7 @@ VALIDATE_ONLY=""
 PHASE=""
 WORKFLOW_ID=""
 REPORT_ONLY=""
+INVITE_MISSING_MEMBERS=""
 HELP=""
 READINESS_CHECK=""
 
@@ -133,6 +134,11 @@ while [[ $# -gt 0 ]]; do
             WORKFLOW_ID="--workflow-id $2"
             echo -e "${YELLOW}Migrating specific workflow: $2${NC}"
             shift 2
+            ;;
+        --invite-missing-members)
+            INVITE_MISSING_MEMBERS="--invite-missing-members"
+            echo -e "${YELLOW}Inviting the people who are not in Tallyfy yet. Each of them gets an email${NC}"
+            shift
             ;;
         --report-only)
             REPORT_ONLY="--report-only"
@@ -165,6 +171,9 @@ if [ "$HELP" = "true" ]; then
     echo "  --phase PHASE      Run specific phase (discovery, users, workflows, etc.)"
     echo "  --workflow-id ID   Migrate specific workflow only"
     echo "  --report-only      Generate migration report without migrating"
+    echo "  --invite-missing-members"
+    echo "                     Invite the people who are not in Tallyfy yet."
+    echo "                     Each of them gets an email"
     echo "  --readiness-check  Check if ready for migration"
     echo "  --help             Show this help message"
     echo ""
@@ -205,7 +214,7 @@ if [ -z "$DRY_RUN" ] && [ -z "$REPORT_ONLY" ] && [ -z "$VALIDATE_ONLY" ]; then
     echo -e "${YELLOW}║  will transfer data from Process Street to Tallyfy. ║${NC}"
     echo -e "${YELLOW}║                                                      ║${NC}"
     echo -e "${YELLOW}║  This action will:                                  ║${NC}"
-    echo -e "${YELLOW}║  • Create users in Tallyfy                          ║${NC}"
+    echo -e "${YELLOW}║  • List the people who are not in Tallyfy yet       ║${NC}"
     echo -e "${YELLOW}║  • Convert workflows to checklists                  ║${NC}"
     echo -e "${YELLOW}║  • Migrate active processes                         ║${NC}"
     echo -e "${YELLOW}║  • Transfer form data and comments                  ║${NC}"
@@ -222,7 +231,7 @@ if [ -z "$DRY_RUN" ] && [ -z "$REPORT_ONLY" ] && [ -z "$VALIDATE_ONLY" ]; then
 fi
 
 # Build command
-CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN $RESUME $VALIDATE_ONLY $PHASE $WORKFLOW_ID $REPORT_ONLY"
+CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN $RESUME $VALIDATE_ONLY $PHASE $WORKFLOW_ID $REPORT_ONLY $INVITE_MISSING_MEMBERS"
 
 # Show command being run
 echo ""

@@ -8,6 +8,7 @@ import os
 import sys
 import logging
 import json
+import argparse
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 import time
@@ -31,6 +32,7 @@ from src.utils.logger_config import setup_logger
 # surveymonkey vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
+from shared.missing_members import add_invite_switch
 
 logger = setup_logger(__name__)
 
@@ -68,6 +70,9 @@ class SurveyMonkeyMigrator:
         # the target template knows.
         self.kickoff_fields = KickoffFieldCache(self.tallyfy)
         self.user_transformer = UserTransformer()
+        self.missing_members = self.tallyfy.missing_members(
+            config.get('invite_missing_members', False) and not self.dry_run
+        )
 
         # Initialize utilities
         self.checkpoint = CheckpointManager(
@@ -269,32 +274,22 @@ class SurveyMonkeyMigrator:
             org_config = self.user_transformer.transform_account(account)
             logger.info(f"Organization config: {org_config['name']}")
 
-            # Create primary user from account owner
+            # The account owner is an administrator
             primary_email = account.get('email', '')
             if primary_email:
-                user = {
-                    'email': primary_email,
-                    'first_name': account.get('first_name', 'Account'),
-                    'last_name': account.get('last_name', 'Owner'),
-                    'role': 'admin',
-                    'status': 'active'
-                }
-
                 logger.info(f"Processing primary user: {primary_email}")
-
-                if not self.dry_run:
-                    try:
-                        result = self.tallyfy.create_user(
-                            user['email'], user['first_name'], user['last_name'], user['role']
-                        )
-                        if result:
-                            user_mapping[primary_email] = result.get('id', '')
-                            logger.info(f"  Created primary user: {primary_email}")
-                    except Exception as e:
-                        logger.error(f"Failed to create primary user: {e}")
-                else:
-                    user_mapping[primary_email] = f"dry_run_user_0"
-                    logger.info(f"  [DRY RUN] Would create primary user: {primary_email}")
+                try:
+                    member_id = self.missing_members.member_id(
+                        email=primary_email,
+                        first_name=account.get('first_name'),
+                        last_name=account.get('last_name'),
+                        role='admin'
+                    )
+                    if member_id:
+                        user_mapping[primary_email] = member_id
+                except Exception as e:
+                    logger.error(f"Failed to migrate primary user: {e}")
+                    self.stats['errors'].append(f"User migration: {e}")
 
         # Transform group members
         members = discovery_data.get('group_members', [])
@@ -304,28 +299,16 @@ class SurveyMonkeyMigrator:
             try:
                 user = self.user_transformer.transform(member)
 
-                if 'email' not in user or not user['email']:
-                    user['email'] = member.get('email', f"user_{member.get('id')}@surveymonkey.migrated")
-                if 'first_name' not in user:
-                    user['first_name'] = user.get('name', user['email'].split('@')[0])
-
-                logger.info(f"Processing user: {user['email']} ({user['role']})")
-
-                if not self.dry_run:
-                    try:
-                        result = self.tallyfy.create_user(
-                            user['email'], user['first_name'], user.get('last_name', ''), user['role']
-                        )
-                        if result:
-                            user_mapping[user['email']] = result.get('id', '')
-                            logger.info(f"  Created user: {user['email']}")
-                    except Exception as e:
-                        logger.error(f"Failed to create user {user['email']}: {e}")
-                else:
-                    user_mapping[user['email']] = f"dry_run_user_{len(user_mapping)}"
-                    logger.info(f"  [DRY RUN] Would create user: {user['email']}")
-
-                self.stats['users_migrated'] += 1
+                member_id = self.missing_members.member_id(
+                    email=user['email'],
+                    first_name=user['first_name'],
+                    last_name=user['last_name'],
+                    role=user['role'],
+                    active=user['status'] == 'active'
+                )
+                if member_id:
+                    user_mapping[user['email']] = member_id
+                    self.stats['users_migrated'] += 1
 
             except Exception as e:
                 logger.error(f"Failed to migrate user {member.get('email')}: {e}")
@@ -347,7 +330,7 @@ class SurveyMonkeyMigrator:
             logger.info(f"Found {len(respondent_users)} unique respondents")
 
             for user in respondent_users[:20]:  # Limit guest users
-                if user['email'] not in user_mapping:
+                if user['email'] not in user_mapping and not self.missing_members.is_missing(user['email']):
                     if not self.dry_run:
                         try:
                             result = self.tallyfy.create_guest(user['email'], f"{user['first_name']} {user.get('last_name', '')}")
@@ -632,6 +615,7 @@ class SurveyMonkeyMigrator:
                 'responses_migrated': self.stats['responses_migrated'],
                 'users_migrated': self.stats['users_migrated']
             },
+            **self.missing_members.report(),
             'validation': validation_results,
             'errors': self.stats['errors'],
             'ai_enhanced': bool(self.ai_client)
@@ -650,13 +634,19 @@ class SurveyMonkeyMigrator:
 
 def main():
     """Main entry point"""
+    parser = argparse.ArgumentParser(description='SurveyMonkey to Tallyfy migration')
+    parser.add_argument('--dry-run', action='store_true', help='Preview without changing anything in Tallyfy')
+    add_invite_switch(parser)
+    args = parser.parse_args()
+
     # Load configuration from environment
     config = {
         'surveymonkey_access_token': os.getenv('SURVEYMONKEY_ACCESS_TOKEN'),
         'tallyfy_api_key': os.getenv('TALLYFY_API_KEY'),
         'tallyfy_org_id': os.getenv('TALLYFY_ORG_ID'),
         'anthropic_api_key': os.getenv('ANTHROPIC_API_KEY'),
-        'dry_run': os.getenv('DRY_RUN', 'false').lower() == 'true',
+        'dry_run': args.dry_run or os.getenv('DRY_RUN', 'false').lower() == 'true',
+        'invite_missing_members': args.invite_missing_members,
         'max_responses_per_survey': int(os.getenv('MAX_RESPONSES_PER_SURVEY', '50'))
     }
 
@@ -688,6 +678,7 @@ def main():
         print(f"Surveys Migrated: {report['statistics']['surveys_migrated']}")
         print(f"Responses Migrated: {report['statistics']['responses_migrated']}")
         print(f"Users Migrated: {report['statistics']['users_migrated']}")
+        print(f"Missing Members: {len(report['missing_members'])}")
         print(f"Errors: {len(report['errors'])}")
 
         sys.exit(0 if report['status'] == 'completed' else 1)

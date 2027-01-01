@@ -132,14 +132,26 @@ python src/main.py --phase discovery --phase users --phase pipes
 python src/main.py --validate-only
 ```
 
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
+
+A dry run gives you the same list. If you invite those people before the real run, they get their tasks.
+
+The migration can also send the invitations itself. Each missing person then gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
+```
+
 ## What Gets Migrated
 
 ### ✅ Successfully Migrated
 
 1. **Organizations & Users**
    - Organization structure
-   - User accounts and profiles
-   - Basic role assignments
+   - Users matched to Tallyfy members by email address
+   - A list of the people who are missing, with their roles
 
 2. **Pipes → Checklists**
    - Pipe name and description

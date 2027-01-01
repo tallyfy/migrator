@@ -52,10 +52,12 @@ class MigrationValidator:
         # Calculate overall status
         all_passed = all(r.get('passed', False) for r in results.values())
         
+        passed_checks = sum(1 for r in results.values() if r.get('passed', False))
         results['overall_status'] = {
             'passed': all_passed,
+            'message': f"{passed_checks} of {len(results)} checks passed",
             'total_checks': len(results),
-            'passed_checks': sum(1 for r in results.values() if r.get('passed', False)),
+            'passed_checks': passed_checks,
             'errors': self.errors,
             'warnings': self.warnings
         }

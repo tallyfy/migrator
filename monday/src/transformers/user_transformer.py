@@ -49,10 +49,6 @@ class UserTransformer:
         # skip below, so user migration silently produced nothing.
         email = monday_user.get('email', '')
 
-        if not email:
-            logger.warning(f"User {user_id} has no email, skipping")
-            return None
-        
         # Determine role based on Monday.com permissions
         tallyfy_role = self._determine_role(monday_user)
         

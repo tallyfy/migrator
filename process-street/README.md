@@ -13,7 +13,7 @@ This is open source software that we are happy to share with the community. Whil
 
 ## 🎯 Overview
 
-This enterprise-grade migration system provides a comprehensive solution for migrating data from Process Street to Tallyfy. It handles the complete transfer of organizations, users, workflows (templates), checklists (workflow runs), form data, comments, and associated metadata while maintaining data integrity and relationships.
+This enterprise-grade migration system provides a comprehensive solution for migrating data from Process Street to Tallyfy. It matches users to Tallyfy members by email address and handles the complete transfer of organizations, workflows (templates), checklists (workflow runs), form data, comments, and associated metadata while maintaining data integrity and relationships.
 
 ## ✅ Production Ready
 
@@ -109,6 +109,18 @@ TALLYFY_ORG_SLUG=your_org_slug
 ./migrate.sh --resume  # Resume interrupted migration
 ```
 
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
+
+A dry run gives you the same list. If you invite those people before the real run, they get their tasks.
+
+The migration can also send the invitations itself. Each missing person then gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
+```
+
 ## Configuration
 
 ### Environment Variables (.env)
@@ -167,8 +179,8 @@ The migration runs in sequential phases:
 - Identifies potential issues
 
 ### 2. Users Phase
-- Migrates all users
-- Preserves roles and permissions
+- Matches users to Tallyfy members by email address
+- Lists the people who are missing, with their roles
 - Maps Process Street IDs to Tallyfy IDs
 
 ### 3. Groups Phase
@@ -213,7 +225,7 @@ The migration runs in sequential phases:
 | Tasks | Steps | Including order and dependencies |
 | Form Fields | field | All standard field types |
 | Checklists (Runs) | Processes | Active and completed |
-| Users | Users | Roles mapped appropriately |
+| Users | Members | Matched by email address |
 | Groups | Groups | With member assignments |
 | Comments | Comments | Full thread history |
 | File Attachments | Files | Up to 100MB directly |
@@ -660,7 +672,7 @@ def migrate_attachments(checklist_id):
 ### Required Steps
 
 1. **Verify Data**:
-   - Check user accounts in Tallyfy
+   - Invite the people under `missing_members` in the report
    - Test workflow functionality
    - Validate form fields
 
@@ -681,7 +693,7 @@ def migrate_attachments(checklist_id):
 
 ### Validation Checklist
 
-- [ ] All users migrated and can log in
+- [ ] All missing people invited and able to log in
 - [ ] Workflows appear correctly as checklists
 - [ ] Active processes show correct status
 - [ ] Form data preserved accurately

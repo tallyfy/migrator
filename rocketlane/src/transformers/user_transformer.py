@@ -295,7 +295,7 @@ class UserTransformer:
     
     def _determine_tallyfy_role(self, user: Dict[str, Any]) -> str:
         """Determine Tallyfy role based on RocketLane permissions"""
-        rl_role = user.get('role', '').lower()
+        rl_role = (user.get('role') or 'member').lower()
         permissions = user.get('permissions', [])
         
         # Direct role mapping
@@ -318,7 +318,7 @@ class UserTransformer:
         if any(perm in permissions for perm in admin_permissions):
             return 'admin'
         
-        return role_map.get(rl_role, 'member')
+        return role_map.get(rl_role, rl_role)
     
     def transform_users_batch(self, users: List[Dict[str, Any]]) -> Dict[str, List[Dict]]:
         """

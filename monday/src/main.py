@@ -18,6 +18,7 @@ from .utils.progress_tracker import ProgressTracker
 from .utils.validator import Validator
 from .utils.checkpoint_manager import CheckpointManager
 from .utils.error_handler import ErrorHandler
+from shared.missing_members import add_invite_switch
 
 # Configure logging
 logging.basicConfig(
@@ -31,7 +32,8 @@ class MondayMigrator:
     """Main orchestrator for Monday.com to Tallyfy migration."""
     
     def __init__(self, monday_client: MondayClient, tallyfy_client: TallyfyClient,
-                 dry_run: bool = False, report_only: bool = False):
+                 dry_run: bool = False, report_only: bool = False,
+                 invite_missing_members: bool = False):
         """Initialize migrator.
         
         Args:
@@ -39,11 +41,13 @@ class MondayMigrator:
             tallyfy_client: Tallyfy API client
             dry_run: If True, simulate migration without creating data
             report_only: If True, only generate migration report
+            invite_missing_members: Invite the people who are not in Tallyfy yet
         """
         self.monday = monday_client
         self.tallyfy = tallyfy_client
         self.dry_run = dry_run
         self.report_only = report_only
+        self.missing_members = tallyfy_client.missing_members(invite_missing_members and not dry_run)
         
         # Initialize components
         self.board_transformer = BoardTransformer()
@@ -267,55 +271,30 @@ class MondayMigrator:
             User migration results
         """
         results = {
-            'users_created': 0,
-            'users_skipped': 0,
+            'users_matched': 0,
             'teams_created': 0,
             'errors': []
         }
         
         try:
-            # Transform and create users
+            # Match users to members
             logger.info("Migrating users...")
             for monday_user in users:
                 try:
                     # Transform user
                     tallyfy_member = self.user_transformer.transform_user(monday_user)
                     
-                    if not tallyfy_member:
-                        results['users_skipped'] += 1
-                        continue
-                    
-                    email = tallyfy_member["text"].lower()
-                    
-                    # Check if user exists
-                    existing = None if self.dry_run else self.tallyfy.get_member_by_email(email)
-                    if existing:
-                        logger.info(f"  User {email} already exists, mapping...")
-                        self.id_mapper.add_mapping(
-                            'user',
-                            monday_user['id'],
-                            existing['id']
-                        )
-                        results['users_skipped'] += 1
-                    else:
+                    member_id = self.missing_members.member_id(
+                        email=tallyfy_member["text"],
+                        first_name=tallyfy_member['firstname'],
+                        last_name=tallyfy_member['lastname'],
+                        role=tallyfy_member['role'],
+                        active=tallyfy_member['active']
+                    )
+                    if member_id:
+                        results['users_matched'] += 1
                         if not self.dry_run:
-                            # Create user
-                            logger.info(f"  Creating user: {email}")
-                            # create_user() does not exist on this client;
-                            # create_member() does, and it takes discrete
-                            # arguments rather than the whole dict.
-                            created_user = self.tallyfy.create_member(
-                                email=tallyfy_member["text"],
-                                first_name=tallyfy_member.get('firstname', ''),
-                                last_name=tallyfy_member.get('lastname', ''),
-                                role=tallyfy_member.get('role', 'member')
-                            )
-                            self.id_mapper.add_mapping(
-                                'user',
-                                monday_user['id'],
-                                created_user['id']
-                            )
-                        results['users_created'] += 1
+                            self.id_mapper.add_mapping('user', monday_user['id'], member_id)
                     
                     self.progress.increment('users_processed')
                     
@@ -351,8 +330,8 @@ class MondayMigrator:
                     results['errors'].append(error_msg)
                     self.error_handler.handle_error(e, context=f"team_{monday_team.get('id')}")
             
-            logger.info(f"User migration complete: {results['users_created']} created, "
-                       f"{results['users_skipped']} skipped, {results['teams_created']} teams")
+            logger.info(f"User migration complete: {results['users_matched']} matched, "
+                       f"{len(self.missing_members.missing)} missing, {results['teams_created']} teams")
             
             # Save checkpoint
             if not self.dry_run:
@@ -620,9 +599,9 @@ class MondayMigrator:
         Returns:
             Complexity level
         """
-        total_items = discovery['stats']['items']
-        total_boards = discovery['stats']['boards']
-        total_users = discovery['stats']['users']
+        total_items = len(discovery['items'])
+        total_boards = len(discovery['boards'])
+        total_users = len(discovery['users'])
         
         complexity_score = (
             total_items * 1 +
@@ -773,18 +752,18 @@ class MondayMigrator:
             'summary': {
                 'discovered': discovery['stats'],
                 'migrated': {
-                    'users': user_results['users_created'],
+                    'users': user_results['users_matched'],
                     'teams': user_results['teams_created'],
                     'blueprints': blueprint_results['blueprints_created'],
                     'processes': process_results['processes_created'],
                     'comments': process_results['comments_migrated']
                 },
                 'skipped': {
-                    'users': user_results['users_skipped'],
                     'blueprints': blueprint_results['blueprints_skipped'],
                     'processes': process_results['processes_skipped']
                 }
             },
+            **self.missing_members.report(),
             'validation': validation_results,
             'errors': [],
             'id_mappings': self.id_mapper.get_all_mappings() if not self.dry_run else {}
@@ -857,6 +836,7 @@ def main():
     parser.add_argument('--dry-run', action='store_true', help='Simulate migration without creating data')
     parser.add_argument('--report-only', action='store_true', help='Generate report without migrating')
     parser.add_argument('--resume', action='store_true', help='Resume from checkpoint')
+    add_invite_switch(parser)
     parser.add_argument('--verbose', action='store_true', help='Enable verbose logging')
     
     args = parser.parse_args()
@@ -877,7 +857,8 @@ def main():
             monday_client=monday_client,
             tallyfy_client=tallyfy_client,
             dry_run=args.dry_run,
-            report_only=args.report_only
+            report_only=args.report_only,
+            invite_missing_members=args.invite_missing_members
         )
         
         # Run migration

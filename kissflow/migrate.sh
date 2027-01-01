@@ -14,6 +14,7 @@ NC='\033[0m' # No Color
 # Default values
 CONFIG_FILE=".env"
 DRY_RUN=false
+INVITE_MISSING_MEMBERS=false
 REPORT_ONLY=false
 INSTANCE_LIMIT=100
 RESUME=false
@@ -37,6 +38,9 @@ OPTIONS:
     -c, --config FILE       Configuration file (default: .env)
     -d, --dry-run          Perform dry run without making changes
     -r, --report-only      Generate report without migration
+    --invite-missing-members
+                           Invite the people who are not in Tallyfy yet.
+                           Each of them gets an email
     -l, --limit NUMBER     Limit number of instances to migrate (default: 100)
     --resume               Resume from last checkpoint
     -v, --verbose          Enable verbose logging
@@ -67,6 +71,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         -d|--dry-run)
             DRY_RUN=true
+            shift
+            ;;
+        --invite-missing-members)
+            INVITE_MISSING_MEMBERS=true
             shift
             ;;
         -r|--report-only)
@@ -217,6 +225,10 @@ CMD="python3 src/main.py --config $CONFIG_TEMP"
 
 if [ "$DRY_RUN" = true ]; then
     CMD="$CMD --dry-run"
+fi
+
+if [ "$INVITE_MISSING_MEMBERS" = true ]; then
+    CMD="$CMD --invite-missing-members"
 fi
 
 if [ "$REPORT_ONLY" = true ]; then

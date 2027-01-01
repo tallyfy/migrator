@@ -125,21 +125,6 @@ class TallyfyClient:
         return self._make_request('POST', path, json=body)
 
     # User Management
-    def create_user(self, email: str, first_name: str, last_name: str,
-                   role: str = 'member') -> Dict[str, Any]:
-        """Create a new user"""
-        data = {
-            'email': email,
-            'firstname': first_name,
-            'lastname': last_name,
-            'role': role
-        }
-        
-        # Users are global, not org-specific
-        response = self.session.post(f"{self.base_url}/api/users", json=data)
-        response.raise_for_status()
-        return response.json()
-    
     def create_guest(self, email: str, name: str) -> Dict[str, Any]:
         """Create a guest user"""
         data = {

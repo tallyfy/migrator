@@ -1,40 +1,12 @@
 """
-A user-create payload must carry the address under `email`.
+A payload that is posted as it is must carry the address under `email`.
 
-THE RENAME, ONE MORE TIME
--------------------------
-The same mass find-replace that produced `"text": 'text'` everywhere also hit
-the user payloads, and this is the third distinct live instance found:
+A mass find-replace once turned many keys into `text`, also in the payloads of
+people. Where the whole dict is posted, `text` means that the request carries no
+address, and nothing raises: the API makes a record without one.
 
-  kissflow/src/transformers/user_transformer.py
-      set `text` to the email, then twenty lines later overwrote it with the
-      phone number
-
-  kissflow/src/transformers/user_transformer.py (preferences)
-      keyed the email notification channel `text`, beside in_app/daily_digest
-
-  pipefy/src/main.py
-      built {"text": member.get('email'), ...} and handed it to
-      `create_user`, which POSTs the dict VERBATIM (`json=user_data`) -- so
-      the request carried no `email` key at all and every migrated user was
-      created without an address
-
-WHY IT SURVIVED
----------------
-Nothing raises. `find_user_by_email(tallyfy_user["text"])` reads back the same
-wrong key, so the lookup half works. And the client's success log is
-
-    logger.info(f"Created user: {user_data.get('email', user_data.get('first_name', 'Unknown'))}")
-
-which falls back to the first name -- so the migration printed
-"Created user: Jane" and looked healthy.
-
-THE WIRE KEY
-------------
-`email`. Every repaired client agrees: `create_member` builds
-`{"email": email, 'firstname': .., 'lastname': .., 'role': ..}`, pipefy's own
-`create_user` docstring says "including email, first_name, last_name, role",
-and `find_user_by_email` compares `user.get('email')`.
+Members are never posted that way. `shared/missing_members.py` takes each value by
+name, and `test_missing_members.py` reads what it sends. A guest can be.
 """
 
 import ast
@@ -51,27 +23,14 @@ IDS_ORCH = [os.path.relpath(p, REPO_ROOT) for p in ORCHESTRATORS]
 IDS_TRANS = [os.path.relpath(p, REPO_ROOT) for p in TRANSFORMERS]
 
 
-VERBATIM_CREATORS = {'create_user', 'create_member', 'create_guest'}
+VERBATIM_CREATORS = {'create_guest'}
 
 
 def _dicts_passed_verbatim(tree):
     """Names handed as the SOLE positional argument to a create_* call.
 
-    This distinction is the whole gate. asana and kissflow also build a member
-    dict keyed `text`, but they call
-
-        create_member(email=tallyfy_member["text"], first_name=..., ...)
-
-    -- discrete keyword arguments, so the dict never reaches the wire and
-    `text` is just an internal name. pipefy and process-street instead call
-
-        create_user(tallyfy_user)
-
-    against `def create_user(self, user_data)` which does
-    `self._make_request('POST', '/users', json=user_data)`. There the key IS
-    the wire key, and `text` means the request carries no address.
-
-    Flagging both shapes would have "fixed" asana and kissflow into breakage.
+    This distinction is the whole gate. Where each value is an argument of its
+    own, the dict never reaches the wire and `text` is just an internal name.
     """
     names = set()
     for node in ast.walk(tree):
@@ -118,9 +77,7 @@ class TestTheEmailIsNotKeyedText:
         assert not offenders, (
             f'{os.path.relpath(path, REPO_ROOT)} builds a payload keying an email '
             f'value under "text" at line(s) {offenders}. Clients POST these dicts '
-            f'verbatim, so the request would carry no email key -- and the success '
-            f'log falls back to the first name, so it prints "Created user: Jane" '
-            f'and looks fine.'
+            f'verbatim, so the request would carry no email key.'
         )
 
     @pytest.mark.parametrize('path', TRANSFORMERS, ids=IDS_TRANS)
@@ -143,16 +100,16 @@ class TestTheEmailIsNotKeyedText:
         )
 
     def test_the_detector_separates_the_two_call_shapes(self):
-        """Guard the guard. Flagging both shapes would break asana and kissflow."""
+        """Guard the guard. Only a dict that is posted as it is counts."""
         verbatim = ast.parse(
             "payload = {'text': m.get('email')}\n"
-            "client.create_user(payload)\n"
+            "client.create_guest(payload)\n"
         )
         assert _dicts_passed_verbatim(verbatim) == {'payload'}
 
         discrete = ast.parse(
             "payload = {'text': m.get('email')}\n"
-            "client.create_member(email=payload['text'], first_name='a')\n"
+            "client.create_guest(email=payload['text'], name='a')\n"
         )
         assert _dicts_passed_verbatim(discrete) == set(), (
             'a discrete-kwarg call must NOT be flagged -- the dict never '

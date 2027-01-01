@@ -20,6 +20,7 @@ _sys.path.insert(
     _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))),
 )
 from shared.capture_shapes import normalize_captures
+from shared.missing_members import MissingMembers
 from shared.organization_id import require_organization_id
 from shared.tallyfy_queries import row_count
 
@@ -121,25 +122,14 @@ class TallyfyClient:
             raise
     
     def _query(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
-        """Send a query for the helpers in shared/tallyfy_queries.py."""
+        """Post to a path inside the organization, for the helpers in shared/."""
         return self._make_request('POST', path, json=body)
 
+    def missing_members(self, invite: bool) -> MissingMembers:
+        """Finds the members of a migration, and lists or invites the people who are missing."""
+        return MissingMembers(self._query, invite)
+
     # User Management
-    def create_user(self, email: str, first_name: str, last_name: str,
-                   role: str = 'member') -> Dict[str, Any]:
-        """Create a new user"""
-        data = {
-            'email': email,
-            'firstname': first_name,
-            'lastname': last_name,
-            'role': role
-        }
-        
-        # Users are global, not org-specific
-        response = self.session.post(f"{self.base_url}/api/users", json=data)
-        response.raise_for_status()
-        return response.json()
-    
     def create_guest(self, email: str, name: str) -> Dict[str, Any]:
         """Create a guest user"""
         data = {

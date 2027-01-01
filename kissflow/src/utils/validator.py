@@ -82,21 +82,22 @@ class Validator:
         }
         
         # Validate each template type
-        for template_type in ['process', 'board', 'app']:
+        for template_type, counts in [('process', results['processes']), ('board', results['boards']),
+                                      ('app', results['apps'])]:
             mappings = id_mapper.get_all_mappings(template_type)
-            results[f"{template_type}s"]['total'] = len(mappings)
+            counts['total'] = len(mappings)
             
             for mapping in mappings:
                 object_type, kissflow_id, tallyfy_id, created_at, metadata = mapping
                 
                 if tallyfy_id and not tallyfy_id.startswith('dry_run_'):
-                    results[f"{template_type}s"]['valid'] += 1
+                    counts['valid'] += 1
                     
                     # Additional validation for boards (paradigm shift)
                     if template_type == 'board':
                         self._validate_board_transformation(kissflow_id, results)
                 else:
-                    results[f"{template_type}s"]['invalid'] += 1
+                    counts['invalid'] += 1
                     results['errors'].append(f"Invalid {template_type} mapping: {kissflow_id}")
         
         # Summary

@@ -226,7 +226,7 @@ The database uses multiple PostgreSQL schemas for logical separation:
 
 **API Endpoints**:
 - `GET /organizations/{org}/users` - List users
-- `POST /organizations/{org}/users` - Invite user
+- `POST /organizations/{org}/users/invite` - Invite user, who gets an email
 - `GET /organizations/{org}/users/{id}` - Get user
 - `PUT /organizations/{org}/users/{id}` - Update user
 - `DELETE /organizations/{org}/users/{id}` - Remove user

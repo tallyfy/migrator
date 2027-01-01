@@ -119,7 +119,7 @@ migration:
   # Migration phases (in order)
   phases:
     - discovery       # Analyze Pipefy data
-    - foundation      # Organizations, users, labels
+    - users           # Match people to members, list who is missing
     - structure       # Pipes, phases, fields
     - data           # Cards, field values, comments
     - external       # Tables, automations, connections
@@ -135,11 +135,8 @@ migration:
       estimate_time: true
       analyze_complexity: true
       
-    foundation:
+    users:
       enabled: true
-      create_users: true
-      preserve_roles: true
-      migrate_labels: true
       
     structure:
       enabled: true

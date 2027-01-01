@@ -163,7 +163,7 @@ For each column:
 ## Feature Comparison
 
 ### ✅ Fully Supported Migrations
-- User accounts and profiles
+- User accounts, matched to Tallyfy members by email address
 - Basic project structure
 - Task assignments and deadlines
 - Comments and @mentions
@@ -255,7 +255,7 @@ For each column:
 | Get Project | `GET /projects/{id}` | `GET /runs/{id}` |
 | List Tasks | `GET /tasks` | `GET /tasks` |
 | Create Task | `POST /tasks` | `POST /tasks` |
-| List Users | `GET /users` | `GET /members` |
+| List Users | `GET /users` | `POST /organizations/{org}/users/query` |
 | Add Comment | `POST /stories` | `POST /comments` |
 
 ## User Training Requirements

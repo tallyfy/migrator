@@ -53,7 +53,7 @@ This is open source software that we are happy to share with the community. Whil
 - **Field Mapping**: 200+ field type mappings across all platforms
 - **Paradigm Shifts**: Kanban→Sequential, Forms→Workflows, Projects→Processes
 - **Complex Logic**: Conditional rules, variables, calculations preserved
-- **User Migration**: Roles, permissions, team structures maintained
+- **Members**: People are matched to Tallyfy members by email address, and the report lists who is missing
 - **Hierarchy Handling**: Deep folder/project structures intelligently flattened
 
 ## 📊 Performance Benchmarks

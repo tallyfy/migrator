@@ -122,7 +122,7 @@ Process Street User → Tallyfy Member
 ## Feature Comparison
 
 ### ✅ Fully Supported Migrations
-- User accounts and profiles
+- User accounts, matched to Tallyfy members by email address
 - Basic workflow structure
 - Task assignments
 - Comments and activity
@@ -193,7 +193,7 @@ Process Street User → Tallyfy Member
 | Get Template | `GET /workflows/{id}` | `GET /blueprints/{id}` |
 | List Processes | `GET /checklists` | `GET /runs` |
 | Get Process | `GET /checklists/{id}` | `GET /runs/{id}` |
-| List Users | `GET /users` | `GET /members` |
+| List Users | `GET /users` | `POST /organizations/{org}/users/query` |
 | Create Process | `POST /checklists` | `POST /runs` |
 | Update Task | `PUT /tasks/{id}` | `PUT /tasks/{id}` |
 | Add Comment | `POST /comments` | `POST /comments` |

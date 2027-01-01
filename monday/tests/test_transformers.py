@@ -321,7 +321,7 @@ class TestUserTransformer(unittest.TestCase):
         self.assertIn('user1@example.com', result['members'])
     
     def test_user_without_email(self):
-        """Test user without email is skipped."""
+        """A person without an address is handed on, so that the report names them."""
         user_no_email = {
             'id': 'u999',
             'name': 'No Email User'
@@ -329,7 +329,7 @@ class TestUserTransformer(unittest.TestCase):
         
         result = self.transformer.transform_user(user_no_email)
         
-        self.assertIsNone(result)
+        self.assertEqual((result['text'], result['firstname']), ('', 'No'))
 
 
 class TestInstanceTransformer(unittest.TestCase):

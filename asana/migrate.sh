@@ -114,6 +114,7 @@ run_readiness_check() {
 
 # Parse command line arguments
 DRY_RUN=false
+INVITE_MISSING_MEMBERS=false
 RESUME=false
 REPORT_ONLY=false
 READINESS_CHECK=false
@@ -125,6 +126,10 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --dry-run)
             DRY_RUN=true
+            shift
+            ;;
+        --invite-missing-members)
+            INVITE_MISSING_MEMBERS=true
             shift
             ;;
         --resume)
@@ -154,6 +159,9 @@ while [[ $# -gt 0 ]]; do
             echo ""
             echo "Options:"
             echo "  --dry-run          Preview migration without making changes"
+            echo "  --invite-missing-members"
+            echo "                     Invite the people who are not in Tallyfy yet."
+            echo "                     Each of them gets an email"
             echo "  --resume           Resume from last checkpoint"
             echo "  --report-only      Generate report without migrating"
             echo "  --readiness-check  Check system readiness"
@@ -207,6 +215,10 @@ main() {
     
     if [ "$DRY_RUN" = true ]; then
         CMD="$CMD --dry-run"
+    fi
+    
+    if [ "$INVITE_MISSING_MEMBERS" = true ]; then
+        CMD="$CMD --invite-missing-members"
     fi
     
     if [ "$RESUME" = true ]; then

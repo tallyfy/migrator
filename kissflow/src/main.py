@@ -23,6 +23,7 @@ from src.utils.progress_tracker import ProgressTracker
 from src.utils.validator import Validator
 from src.utils.checkpoint_manager import CheckpointManager
 from src.utils.error_handler import ErrorHandler
+from shared.missing_members import add_invite_switch
 
 # Configure logging
 logging.basicConfig(
@@ -60,6 +61,9 @@ class KissflowMigrator:
         self.tallyfy_client = TallyfyClient(
             api_token=config['tallyfy']['api_token'],
             organization_id=config['tallyfy']['organization_id']
+        )
+        self.missing_members = self.tallyfy_client.missing_members(
+            config.get('invite_missing_members', False) and not self.dry_run
         )
         
         # Initialize transformers
@@ -300,13 +304,13 @@ class KissflowMigrator:
         return discovery_data
     
     def _migrate_users(self, users: List[Dict[str, Any]]) -> Dict[str, str]:
-        """Migrate users and groups.
+        """Match the users of Kissflow to the members of Tallyfy.
         
         Args:
             users: List of Kissflow users
             
         Returns:
-            Mapping of Kissflow user IDs to Tallyfy member IDs
+            Mapping of Kissflow user IDs to Tallyfy member IDs, without the missing people
         """
         user_mapping = {}
         
@@ -321,27 +325,21 @@ class KissflowMigrator:
                 # Transform user
                 tallyfy_member = self.user_transformer.transform_user(user)
                 
+                member_id = self.missing_members.member_id(
+                    email=tallyfy_member["text"],
+                    first_name=tallyfy_member['firstname'],
+                    last_name=tallyfy_member['lastname'],
+                    role=tallyfy_member['role'],
+                    active=tallyfy_member['active']
+                )
+                if not member_id:
+                    continue
+                
+                user_mapping[user['Id']] = member_id
                 if not self.dry_run:
-                    # Use the member who is already in Tallyfy, or create one
-                    member = (
-                        self.tallyfy_client.get_member_by_email(tallyfy_member["text"])
-                        or self.tallyfy_client.create_member(
-                            email=tallyfy_member["text"],
-                            first_name=tallyfy_member['firstname'],
-                            last_name=tallyfy_member['lastname'],
-                            role=tallyfy_member['role']
-                        )
-                    )
-                    
-                    # Store mapping
-                    self.id_mapper.add_mapping('user', user['Id'], member['id'])
-                    user_mapping[user['Id']] = member['id']
-                    
+                    self.id_mapper.add_mapping('user', user['Id'], member_id)
                     self.stats['users']['migrated'] += 1
                     logger.info(f"✓ Migrated user: {tallyfy_member['text']}")
-                else:
-                    logger.info(f"[DRY RUN] Would migrate user: {tallyfy_member['text']}")
-                    user_mapping[user['Id']] = f"dry_run_{user['Id']}"
                 
             except Exception as e:
                 self.stats['users']['failed'] += 1
@@ -732,6 +730,10 @@ class KissflowMigrator:
                     success_rate = (stats['migrated'] / stats['total']) * 100
                     f.write(f"  Success Rate: {success_rate:.1f}%\n")
             
+            f.write("\n\nMISSING AND INVITED MEMBERS\n")
+            f.write("-" * 40 + "\n")
+            f.write(json.dumps(self.missing_members.report(), indent=2))
+            
             if self.stats['errors']:
                 f.write("\n\nERRORS ENCOUNTERED\n")
                 f.write("-" * 40 + "\n")
@@ -757,6 +759,7 @@ def main():
     parser.add_argument('--dry-run', action='store_true', help='Run without making changes')
     parser.add_argument('--report-only', action='store_true', help='Generate report without migration')
     parser.add_argument('--instance-limit', type=int, default=100, help='Limit instances to migrate')
+    add_invite_switch(parser)
     
     args = parser.parse_args()
     
@@ -768,6 +771,7 @@ def main():
     config['dry_run'] = args.dry_run
     config['report_only'] = args.report_only
     config['instance_limit'] = args.instance_limit
+    config['invite_missing_members'] = args.invite_missing_members
     
     # Run migration
     migrator = KissflowMigrator(config)

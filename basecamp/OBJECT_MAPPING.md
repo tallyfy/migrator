@@ -347,7 +347,7 @@
 - [ ] All projects mapped
 - [ ] To-do lists converted
 - [ ] To-dos preserved
-- [ ] Users migrated
+- [ ] Users invited in Tallyfy
 - [ ] Permissions set
 - [ ] Files accessible
 - [ ] Comments transferred

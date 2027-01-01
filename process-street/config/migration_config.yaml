@@ -82,10 +82,6 @@ migration:
       
     users:
       enabled: true
-      create_if_not_exists: true
-      update_existing: false
-      send_invitations: false
-      default_role: "member"
       
     templates:
       enabled: true

@@ -182,8 +182,8 @@ same file (a sibling `FIELD_VALIDATIONS` keyed by the same column type, a surviv
 `# With URL validation` comment, or the vendor's own README).
 
 **`text` is not universally wrong.** It is the correct internal key when the caller
-unpacks the dict -- `create_member(email=member["text"], ...)` -- and wrong only when
-the whole dict is POSTed (`create_user(user_data)` does `json=user_data`). The first
+unpacks the dict -- `member_id(email=member["text"], ...)` -- and wrong only when
+the whole dict is POSTed (`json=user_data`). The first
 version of that gate flagged both and would have "fixed" two working migrators into
 breakage. Check how the caller sends it before changing a key.
 
@@ -294,6 +294,19 @@ use `POST /organizations/{org}/{users|checklists|runs}/query`:
 looping over it, or taking its length, reads the two keys and no rows. Every client sends
 `X-Tallyfy-Client: APIClient`. `shared/tests/test_tallyfy_queries.py` runs all 17 clients
 against a local server that answers this way.
+
+**A migration doesn't create members.** It gives each person to
+`shared/missing_members.py`, which answers with the member's id, or with `None` and a line
+in the report. Somebody without an id gets no mapping, so the tasks stay unassigned.
+
+The API adds a member in one way, `POST /organizations/{org}/users/invite`, and that sends
+the person an email. Only the helper calls it, and only with `--invite-missing-members`.
+The eight migrators that look up people have this switch, and it is off by default. A dry
+run sends no invitation. The other nine create nothing in Tallyfy yet (#3).
+
+The API's roles for a member are `admin`, `standard` and `light`. Hand the source's role
+on when you don't know it. The helper then gives `light` and says so in the report.
+`shared/tests/test_missing_members.py` runs each of these migrations against a local server.
 
 ## Tallyfy API Contract: CREATING form fields on a template
 
@@ -468,8 +481,8 @@ All migrators follow this pattern:
 - Generate migration plan
 
 ### Phase 2: Users
-- Migrate users and teams
-- Map roles and permissions
+- Match people to members by email address, and list who is missing
+- Migrate teams
 - Establish ID mappings
 
 ### Phase 3: Templates/Forms

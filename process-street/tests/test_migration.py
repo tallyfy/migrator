@@ -16,6 +16,7 @@ while providing none.
 import os
 import sys
 import unittest
+from unittest.mock import MagicMock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -36,18 +37,6 @@ class TestUserTransformer(unittest.TestCase):
         identifier)"). This transformer used to READ "text" AND validate on it,
         so every real user raised "ValueError: Missing required fields" instead
         of migrating.
-
-        The OUTPUT key is `email` too, and that is not a guess -- main.py:310
-        hands this dict straight to `create_user(tallyfy_user)`, which does
-        `self._make_request('POST', '/users', json=user_data)` with no
-        remapping. So whatever key this transformer writes IS the wire key.
-        The client's own docstring says "user_data: User information including
-        email, ...", and `find_user_by_email` compares `user.get('email')`.
-
-        (A migrator whose caller unpacks the dict --
-        `create_member(email=member["text"], ...)` -- can legitimately keep
-        `text`, because the key only reaches the wire when the whole dict is
-        posted. This one posts the whole dict.)
         """
         result = self.transformer.transform({
             'id': 'u1',
@@ -60,10 +49,19 @@ class TestUserTransformer(unittest.TestCase):
 
         self.assertEqual(result['email'], 'jane@example.com')
 
-    def test_a_user_without_an_email_is_rejected_loudly(self):
-        """A missing email must raise, not migrate a member with no identity."""
-        with self.assertRaises(ValueError):
-            self.transformer.transform({'id': 'u1', 'firstName': 'Jane'})
+    def test_a_user_without_an_email_is_handed_on(self):
+        """The report names them, so nobody is lost silently."""
+        self.assertEqual(self.transformer.transform({'id': 'u1', 'firstName': 'Jane'})['email'], '')
+
+    def test_a_user_gets_no_id_of_our_own_making(self):
+        """Only a member of Tallyfy is mapped, and only main.py knows who is one."""
+        id_mapper = MagicMock()
+        UserTransformer(id_mapper).transform({'id': 'u1', 'email': 'jane@example.com'})
+        id_mapper.add_mapping.assert_not_called()
+
+    def test_a_role_without_a_match_is_handed_on(self):
+        """The report then says that the person got the lowest role."""
+        self.assertEqual(self.transformer.transform({'id': 'u1', 'role': 'Auditor'})['role'], 'Auditor')
 
     def test_name_and_role_are_carried_across(self):
         result = self.transformer.transform({

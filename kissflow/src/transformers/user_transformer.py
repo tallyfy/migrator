@@ -47,13 +47,9 @@ class UserTransformer:
         user_id = kissflow_user.get('Id', '')
         email = kissflow_user.get('Email', '')
         
-        if not email:
-            logger.warning(f"User {user_id} has no email, using ID as email")
-            email = f"{user_id}@kissflow-migration.local"
-        
         # Map role
         kissflow_role = kissflow_user.get('Role', 'member').lower()
-        tallyfy_role = self.ROLE_MAPPING.get(kissflow_role, 'member')
+        tallyfy_role = self.ROLE_MAPPING.get(kissflow_role, kissflow_role)
         
         # Check if user has admin privileges in any module
         if self._has_admin_privileges(kissflow_user):

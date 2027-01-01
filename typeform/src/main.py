@@ -8,6 +8,7 @@ import os
 import sys
 import logging
 import json
+import argparse
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 import time
@@ -31,6 +32,7 @@ from src.utils.logger_config import setup_logger
 # typeform vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
+from shared.missing_members import add_invite_switch
 
 logger = setup_logger(__name__)
 
@@ -68,9 +70,15 @@ class TypeformMigrator:
         # the target template knows.
         self.kickoff_fields = KickoffFieldCache(self.tallyfy)
         self.user_transformer = UserTransformer()
+        self.missing_members = self.tallyfy.missing_members(
+            config.get('invite_missing_members', False) and not self.dry_run
+        )
         
         # Initialize utilities
-        self.checkpoint = CheckpointManager(config.get('checkpoint_file', 'typeform_migration.db'))
+        self.checkpoint = CheckpointManager(
+            config.get('migration_id', f"typeform_{datetime.now().strftime('%Y%m%d_%H%M%S')}"),
+            config.get('checkpoint_file', 'typeform_migration.db')
+        )
         self.validator = MigrationValidator(self.typeform, self.tallyfy)
         self.error_handler = ErrorHandler()
         
@@ -135,10 +143,10 @@ class TypeformMigrator:
         logger.info("="*50)
         
         # Check for checkpoint
-        checkpoint_data = self.checkpoint.get_checkpoint('discovery')
-        if checkpoint_data:
+        checkpoint_data = self.checkpoint.get_checkpoint('discovery', 'mapping', 'all')
+        if checkpoint_data and checkpoint_data.get('data'):
             logger.info("Resuming from discovery checkpoint")
-            return checkpoint_data
+            return checkpoint_data['data']
         
         discovery = {
             'timestamp': datetime.now().isoformat(),
@@ -218,7 +226,7 @@ class TypeformMigrator:
                 logger.info(f"  - {key}: {value}")
             
             # Save checkpoint
-            self.checkpoint.save_checkpoint('discovery', discovery)
+            self.checkpoint.save_checkpoint('discovery', 'mapping', 'all', data=discovery)
             
         except Exception as e:
             logger.error(f"Discovery failed: {e}")
@@ -233,10 +241,10 @@ class TypeformMigrator:
         logger.info("="*50)
         
         # Check for checkpoint
-        checkpoint_data = self.checkpoint.get_checkpoint('users')
-        if checkpoint_data:
+        checkpoint_data = self.checkpoint.get_checkpoint('users', 'mapping', 'all')
+        if checkpoint_data and checkpoint_data.get('data'):
             logger.info("Resuming from users checkpoint")
-            return checkpoint_data
+            return checkpoint_data['data']
         
         user_mapping = {}
         
@@ -253,111 +261,53 @@ class TypeformMigrator:
         
         for member in members:
             try:
-                # Transform user
                 user = self.user_transformer.transform(member)
-                
-                # Ensure required fields
-                if 'email' not in user:
-                    user['email'] = member.get('email') or f"user_{member.get('user_id')}@typeform.migrated"
-                if 'name' not in user:
-                    user['name'] = member.get('name') or user['email'].split('@')[0]
-                
-                logger.info(f"Processing user: {user['email']} ({user['role']})")
-                
-                if not self.dry_run:
-                    # Create/update user in Tallyfy
-                    result = self.error_handler.with_retry(
-                        lambda: self.tallyfy.create_user(user)
-                    )
-                    
-                    if result:
-                        user_mapping[member.get('email', member.get('user_id'))] = result['id']
-                        logger.info(f"  ✓ Created user: {user['email']}")
-                else:
-                    # Dry run - generate fake ID
-                    user_mapping[member.get('email', member.get('user_id'))] = f"dry_run_user_{len(user_mapping)}"
-                    logger.info(f"  [DRY RUN] Would create user: {user['email']}")
-                
-                self.stats['users_migrated'] += 1
+                member_id = self.missing_members.member_id(
+                    email=user['email'],
+                    first_name=user['first_name'],
+                    last_name=user['last_name'],
+                    role=user['role'],
+                    active=user['status'] == 'active'
+                )
+                if member_id:
+                    user_mapping[user['email']] = member_id
+                    self.stats['users_migrated'] += 1
                 
             except Exception as e:
                 logger.error(f"Failed to migrate user {member.get('email')}: {e}")
                 self.stats['errors'].append(f"User migration: {e}")
                 continue
         
-        # Also extract respondent emails as guest users
+        # Somebody who only filled in a form becomes a guest, never a member
         logger.info("\nExtracting respondent users from form responses...")
-        respondent_emails = set()
-        
-        # Sample responses to find unique respondent emails
-        for form in discovery_data.get('forms', [])[:5]:  # Sample first 5 forms
-            try:
-                responses = self.typeform.get_responses(form['id'], page_size=50)
-                for response in responses.get('items', []):
-                    # Check for email fields in answers
-                    for answer in response.get('answers', []):
-                        if answer.get('type') == 'email':
-                            respondent_emails.add(answer.get('email'))
-                    # Check hidden fields
-                    hidden = response.get('hidden', {})
-                    if 'email' in hidden:
-                        respondent_emails.add(hidden['email'])
-            except Exception as e:
-                logger.warning(f"Could not extract respondents from form {form['id']}: {e}")
-        
-        logger.info(f"Found {len(respondent_emails)} unique respondent emails")
-        
-        # Create guest users for respondents
-        for email in respondent_emails:
-            if email and email not in user_mapping:
-                try:
-                    guest_user = {
-                        'email': email,
-                        'name': email.split('@')[0],
-                        'role': 'guest'
-                    }
-                    
-                    if not self.dry_run:
-                        result = self.error_handler.with_retry(
-                            lambda: self.tallyfy.create_user(guest_user)
-                        )
-                        if result:
-                            user_mapping[email] = result['id']
-                            logger.info(f"  ✓ Created guest user: {email}")
-                    else:
-                        user_mapping[email] = f"dry_run_guest_{len(user_mapping)}"
-                        logger.info(f"  [DRY RUN] Would create guest user: {email}")
-                        
-                except Exception as e:
-                    logger.warning(f"Could not create guest user {email}: {e}")
         all_responses = []
-        for form in discovery_data['forms'][:5]:  # Limit for performance
+        for form in discovery_data.get('forms', [])[:5]:  # Sample first 5 forms
             try:
                 responses = self.typeform.get_responses(form['id'], page_size=100)
                 all_responses.extend(responses.get('items', []))
-            except:
-                pass
+            except Exception as e:
+                logger.warning(f"Could not extract respondents from form {form['id']}: {e}")
         
-        if all_responses:
-            respondent_users = self.user_transformer.extract_respondent_users(all_responses)
-            logger.info(f"Found {len(respondent_users)} unique respondents")
-            
-            for user in respondent_users[:20]:  # Limit guest users
-                if user['email'] not in user_mapping:
-                    if not self.dry_run:
-                        try:
-                            result = self.tallyfy.create_user(user)
-                            user_mapping[user['email']] = result['id']
-                            logger.info(f"  ✓ Created guest: {user['email']}")
-                        except:
-                            pass
-                    else:
-                        user_mapping[user['email']] = f"dry_run_guest_{len(user_mapping)}"
+        respondent_users = self.user_transformer.extract_respondent_users(all_responses)
+        logger.info(f"Found {len(respondent_users)} unique respondents")
+        
+        for user in respondent_users:
+            if user['email'] in user_mapping or self.missing_members.is_missing(user['email']):
+                continue
+            if self.dry_run:
+                user_mapping[user['email']] = f"dry_run_guest_{len(user_mapping)}"
+                continue
+            try:
+                result = self.tallyfy.create_guest(user['email'], f"{user['first_name']} {user['last_name']}".strip())
+                user_mapping[user['email']] = result.get('id', '')
+                logger.info(f"  ✓ Created guest: {user['email']}")
+            except Exception as e:
+                logger.warning(f"Could not create guest user {user['email']}: {e}")
         
         logger.info(f"\nUser migration complete: {len(user_mapping)} users mapped")
         
         # Save checkpoint
-        self.checkpoint.save_checkpoint('users', user_mapping)
+        self.checkpoint.save_checkpoint('users', 'mapping', 'all', data=user_mapping)
         
         return user_mapping
     
@@ -368,10 +318,10 @@ class TypeformMigrator:
         logger.info("="*50)
         
         # Check for checkpoint
-        checkpoint_data = self.checkpoint.get_checkpoint('templates')
-        if checkpoint_data:
+        checkpoint_data = self.checkpoint.get_checkpoint('templates', 'mapping', 'all')
+        if checkpoint_data and checkpoint_data.get('data'):
             logger.info("Resuming from templates checkpoint")
-            return checkpoint_data
+            return checkpoint_data['data']
         
         template_mapping = {}
         forms = discovery_data.get('forms', [])
@@ -436,7 +386,7 @@ class TypeformMigrator:
         logger.info(f"\nTemplate migration complete: {len(template_mapping)} forms migrated")
         
         # Save checkpoint
-        self.checkpoint.save_checkpoint('templates', template_mapping)
+        self.checkpoint.save_checkpoint('templates', 'mapping', 'all', data=template_mapping)
         
         return template_mapping
     
@@ -448,10 +398,10 @@ class TypeformMigrator:
         logger.info("="*50)
         
         # Check for checkpoint
-        checkpoint_data = self.checkpoint.get_checkpoint('instances')
-        if checkpoint_data:
+        checkpoint_data = self.checkpoint.get_checkpoint('instances', 'mapping', 'all')
+        if checkpoint_data and checkpoint_data.get('data'):
             logger.info("Resuming from instances checkpoint")
-            return checkpoint_data
+            return checkpoint_data['data']
         
         instance_mapping = {}
         forms = discovery_data.get('forms', [])
@@ -539,7 +489,7 @@ class TypeformMigrator:
         logger.info(f"\nInstance migration complete: {len(instance_mapping)} responses migrated")
         
         # Save checkpoint
-        self.checkpoint.save_checkpoint('instances', instance_mapping)
+        self.checkpoint.save_checkpoint('instances', 'mapping', 'all', data=instance_mapping)
         
         return instance_mapping
     
@@ -615,6 +565,7 @@ class TypeformMigrator:
                 'responses_migrated': self.stats['responses_migrated'],
                 'users_migrated': self.stats['users_migrated']
             },
+            **self.missing_members.report(),
             'validation': validation_results,
             'errors': self.stats['errors'],
             'ai_enhanced': bool(self.ai_client)
@@ -632,13 +583,19 @@ class TypeformMigrator:
 
 def main():
     """Main entry point"""
+    parser = argparse.ArgumentParser(description='Typeform to Tallyfy migration')
+    parser.add_argument('--dry-run', action='store_true', help='Preview without changing anything in Tallyfy')
+    add_invite_switch(parser)
+    args = parser.parse_args()
+    
     # Load configuration from environment
     config = {
         'typeform_api_key': os.getenv('TYPEFORM_API_KEY'),
         'tallyfy_api_key': os.getenv('TALLYFY_API_KEY'),
         'tallyfy_org_id': os.getenv('TALLYFY_ORG_ID'),
         'anthropic_api_key': os.getenv('ANTHROPIC_API_KEY'),
-        'dry_run': os.getenv('DRY_RUN', 'false').lower() == 'true',
+        'dry_run': args.dry_run or os.getenv('DRY_RUN', 'false').lower() == 'true',
+        'invite_missing_members': args.invite_missing_members,
         'max_responses_per_form': int(os.getenv('MAX_RESPONSES_PER_FORM', '50'))
     }
     
@@ -670,6 +627,7 @@ def main():
         print(f"Forms Migrated: {report['statistics']['forms_migrated']}")
         print(f"Responses Migrated: {report['statistics']['responses_migrated']}")
         print(f"Users Migrated: {report['statistics']['users_migrated']}")
+        print(f"Missing Members: {len(report['missing_members'])}")
         print(f"Errors: {len(report['errors'])}")
         
         sys.exit(0 if report['status'] == 'completed' else 1)

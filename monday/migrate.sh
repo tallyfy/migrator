@@ -146,6 +146,9 @@ run_migration() {
     cmd="$cmd --api-token '$MONDAY_API_TOKEN'"
     cmd="$cmd --tallyfy-key '$TALLYFY_API_KEY'"
     cmd="$cmd --tallyfy-org '$TALLYFY_ORGANIZATION'"
+    if [ "$INVITE_MISSING_MEMBERS" = true ]; then
+        cmd="$cmd --invite-missing-members"
+    fi
     
     # Add mode-specific arguments
     case $mode in
@@ -293,6 +296,16 @@ main() {
 
 # Trap cleanup on exit
 trap cleanup EXIT
+
+# --invite-missing-members: Invite the people who are not in Tallyfy yet.
+# Each of them gets an email.
+INVITE_MISSING_MEMBERS=false
+if [ "${1:-}" = "--invite-missing-members" ]; then
+    INVITE_MISSING_MEMBERS=true
+elif [ $# -gt 0 ]; then
+    print_error "Unknown option: $1"
+    exit 1
+fi
 
 # Run main function
 main

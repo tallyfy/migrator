@@ -1,4 +1,4 @@
-"""A person who is already a Tallyfy member keeps that account."""
+"""A person who is already a Tallyfy member keeps that account. A missing person gets none."""
 
 import os
 import sys
@@ -8,9 +8,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.main import KissflowMigrator
 from src.transformers.user_transformer import UserTransformer
+from shared.missing_members import MissingMembers
 
 
-def test_only_a_person_without_an_account_is_created():
+def tallyfy(path, body):
+    """Answers a search for members. Ada is the only one."""
+    return {'data': [{'id': '41'}] if body['filter']['value'].lower() == 'ada@example.com' else []}
+
+
+def test_only_a_member_is_mapped():
     migration = object.__new__(KissflowMigrator)
     migration.dry_run = False
     migration.stats = {'users': {'total': 2, 'migrated': 0, 'failed': 0}}
@@ -18,13 +24,12 @@ def test_only_a_person_without_an_account_is_created():
     for part in ('tallyfy_client', 'id_mapper', 'error_handler'):
         setattr(migration, part, MagicMock())
     migration.id_mapper.get_tallyfy_id.return_value = None
-    migration.tallyfy_client.get_member_by_email.side_effect = {'ada@example.com': {'id': '41'}}.get
-    migration.tallyfy_client.create_member.return_value = {'id': '42'}
+    migration.missing_members = MissingMembers(tallyfy)
 
     mapping = migration._migrate_users([
-        {'Id': 'k1', 'Name': 'Ada Old', 'Email': 'ada@example.com'},
-        {'Id': 'k2', 'Name': 'Bo New', 'Email': 'bo@example.com'},
+        {'Id': 'k1', 'FirstName': 'Ada', 'LastName': 'Old', 'Email': 'ada@example.com'},
+        {'Id': 'k2', 'FirstName': 'Bo', 'LastName': 'New', 'Email': 'bo@example.com'},
     ])
 
-    assert mapping == {'k1': '41', 'k2': '42'}
-    assert [c.kwargs['email'] for c in migration.tallyfy_client.create_member.call_args_list] == ['bo@example.com']
+    assert mapping == {'k1': '41'}
+    assert [person['name'] for person in migration.missing_members.missing] == ['Bo New']

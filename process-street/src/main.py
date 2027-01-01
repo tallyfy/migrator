@@ -40,6 +40,7 @@ from shared.form_field_values import (
     reshape_assignee_values,
 )
 from shared.kickoff_fields import KickoffFieldCache
+from shared.missing_members import add_invite_switch
 from shared.prerun_encoder import build_prerun_payload, resolve_capture
 
 logger = logging.getLogger(__name__)
@@ -145,7 +146,8 @@ class MigrationOrchestrator:
         timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
         return f"migration_{timestamp}"
     
-    def run(self, phases: Optional[List[str]] = None, dry_run: bool = False, resume: bool = False, workflow_id: Optional[str] = None):
+    def run(self, phases: Optional[List[str]] = None, dry_run: bool = False, resume: bool = False, workflow_id: Optional[str] = None,
+            invite_missing_members: bool = False):
         """
         Run the migration
         
@@ -153,7 +155,10 @@ class MigrationOrchestrator:
             phases: Specific phases to run (None for all)
             dry_run: If True, simulate without making changes
             resume: If True, resume from last checkpoint
+            invite_missing_members: Invite the people who are not in Tallyfy yet
         """
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members and not dry_run)
+
         logger.info("=" * 80)
         logger.info(f"Starting Process Street to Tallyfy Migration")
         logger.info(f"Migration ID: {self.migration_id}")
@@ -284,11 +289,7 @@ class MigrationOrchestrator:
         ps_users = self.ps_client.list_users()
         logger.info(f"Found {len(ps_users)} users to migrate")
         
-        if dry_run:
-            logger.info("DRY RUN - Skipping user creation")
-            return {'total': len(ps_users), 'migrated': 0, 'dry_run': True}
-        
-        # Transform and migrate users
+        # Match users to members
         successful = 0
         failed = 0
         
@@ -297,19 +298,17 @@ class MigrationOrchestrator:
                 # Transform user
                 tallyfy_user = self.user_transformer.transform(ps_user)
                 
-                # Check if user exists
-                existing = self.tallyfy_client.find_user_by_email(tallyfy_user['email'])
-                
-                if existing:
-                    logger.debug(f"User already exists: {tallyfy_user['email']}")
-                    # Update ID mapping
-                    self.id_mapper.add_mapping(ps_user['id'], existing['id'], 'user')
+                member_id = self.missing_members.member_id(
+                    email=tallyfy_user['email'],
+                    first_name=tallyfy_user['first_name'],
+                    last_name=tallyfy_user['last_name'],
+                    role=tallyfy_user['role'],
+                    active=tallyfy_user['is_active']
+                )
+                if member_id:
                     successful += 1
-                else:
-                    # Create user in Tallyfy
-                    created = self.tallyfy_client.create_user(tallyfy_user)
-                    logger.debug(f"Created user: {tallyfy_user['email']}")
-                    successful += 1
+                    if not dry_run:
+                        self.id_mapper.add_mapping(ps_user['id'], member_id, 'user')
                 
             except Exception as e:
                 logger.error(f"Failed to migrate user {ps_user.get('email', 'unknown')}: {e}")
@@ -902,6 +901,7 @@ class MigrationOrchestrator:
             'elapsed_time': self._get_elapsed_time(),
             'dry_run': dry_run,
             'results': results,
+            **self.missing_members.report(),
             'statistics': {
                 'ps_api_calls': self.ps_client.get_statistics(),
                 'tallyfy_api_calls': self.tallyfy_client.get_import_statistics(),
@@ -1032,6 +1032,8 @@ def main():
         help='Check migration readiness only'
     )
     
+    add_invite_switch(parser)
+    
     args = parser.parse_args()
     
     try:
@@ -1068,7 +1070,8 @@ def main():
             phases=phases,
             dry_run=args.dry_run,
             resume=args.resume,
-            workflow_id=args.workflow_id
+            workflow_id=args.workflow_id,
+            invite_missing_members=args.invite_missing_members
         )
         
     except KeyboardInterrupt:

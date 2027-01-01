@@ -258,7 +258,7 @@ This document provides a comprehensive mapping between Process Street and Tallyf
 ## Validation Checklist
 
 - [ ] All organizations mapped with unique slugs
-- [ ] All users imported with correct roles
+- [ ] All missing people invited with correct roles
 - [ ] Templates preserve all task structures
 - [ ] Form fields maintain data types
 - [ ] Active runs maintain correct state

@@ -146,7 +146,7 @@ Every decision is made by the migrator's own rules. Where this README elsewhere 
 - Generates compliance-aware migration plan
 
 ### Phase 2: User & Role Migration (20-30 minutes)
-- Transforms NextMatter users to Tallyfy members
+- Doesn't create Tallyfy members, so invite your people there first
 - Maps roles to appropriate permissions
 - Handles external participant access
 - Creates groups for teams

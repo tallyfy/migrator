@@ -18,6 +18,7 @@ cd "$SCRIPT_DIR"
 
 # Default values
 DRY_RUN=false
+INVITE_MISSING_MEMBERS=false
 RESUME=false
 READINESS_CHECK=false
 VERBOSE=false
@@ -36,6 +37,8 @@ usage() {
     echo ""
     echo "Options:"
     echo "  --dry-run                Run migration in preview mode without making changes"
+    echo "  --invite-missing-members Invite the people who are not in Tallyfy yet."
+    echo "                           Each of them gets an email"
     echo "  --resume                 Resume interrupted migration from last checkpoint"
     echo "  --readiness-check        Verify API connectivity and configuration"
     echo "  --verbose               Enable verbose logging"
@@ -62,6 +65,10 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --dry-run)
             DRY_RUN=true
+            shift
+            ;;
+        --invite-missing-members)
+            INVITE_MISSING_MEMBERS=true
             shift
             ;;
         --resume)
@@ -240,6 +247,10 @@ run_migration() {
     if [ "$DRY_RUN" = true ]; then
         CMD="$CMD --dry-run"
         echo -e "${YELLOW}Running in DRY RUN mode - no changes will be made${NC}"
+    fi
+    
+    if [ "$INVITE_MISSING_MEMBERS" = true ]; then
+        CMD="$CMD --invite-missing-members"
     fi
     
     if [ "$RESUME" = true ]; then

@@ -465,7 +465,6 @@ class RollbackManager:
         # (14/17) and `create_process` (6/17), so those are tried first and the
         # old names are kept as fallbacks for any client that grows them.
         create_methods = {
-            ResourceType.USER: ('create_user', 'create_member'),
             ResourceType.TEMPLATE: ('create_checklist', 'create_blueprint', 'create_template'),
             ResourceType.INSTANCE: ('create_process', 'create_instance'),
             ResourceType.STEP: ('create_step',),

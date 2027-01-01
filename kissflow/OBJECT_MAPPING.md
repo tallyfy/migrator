@@ -241,7 +241,7 @@ Tallyfy Reference:
 - **User Adoption**: % of users successfully transitioned
 
 ### Validation Checkpoints
-1. ✅ All users created with correct roles
+1. ✅ All users matched to members, missing people invited
 2. ✅ All templates created with steps
 3. ✅ Field mappings preserve data types
 4. ✅ Running instances migrated with data

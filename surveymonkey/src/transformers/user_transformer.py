@@ -37,7 +37,7 @@ class UserTransformer:
             name = email.split('@')[0].replace('.', ' ').title()
 
         # Map role
-        tallyfy_role = self.role_mapping.get(role, 'guest')
+        tallyfy_role = self.role_mapping.get(role, role)
 
         # Create user object
         user = {

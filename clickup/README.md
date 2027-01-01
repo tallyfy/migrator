@@ -140,7 +140,7 @@ Every decision is made by the migrator's own rules. Where this README elsewhere 
 - Identifies complexity patterns
 
 ### Phase 2: User Migration (10-20 minutes)
-- Migrates workspace members to Tallyfy
+- Doesn't create Tallyfy members, so invite your people there first
 - Maps teams to groups
 - Preserves role assignments
 - Creates guest users for external collaborators

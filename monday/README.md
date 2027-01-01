@@ -13,7 +13,7 @@ This is open source software that we are happy to share with the community. Whil
 
 ## Overview
 
-The Monday.com to Tallyfy Migrator is a comprehensive tool designed to migrate your entire Monday.com workspace to Tallyfy. This includes boards, items, users, teams, and all associated data. The migrator handles the complex paradigm shift from Monday's flexible view system (Table/Kanban/Timeline/Calendar) to Tallyfy's sequential workflow model.
+The Monday.com to Tallyfy Migrator is a comprehensive tool designed to migrate your entire Monday.com workspace to Tallyfy. This includes boards, items, teams, and all associated data. People are matched to Tallyfy members by email address. The migrator handles the complex paradigm shift from Monday's flexible view system (Table/Kanban/Timeline/Calendar) to Tallyfy's sequential workflow model.
 
 ## Table of Contents
 
@@ -132,6 +132,20 @@ python3 -m src.main \
   --tallyfy-org YOUR_ORG \
   --dry-run
 ```
+
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
+
+A dry run gives you the same list. If you invite those people before the real run, they get their tasks.
+
+The migration can also send the invitations itself. Each missing person then gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
+```
+
+`python3 -m src.main` has the same switch.
 
 ## Architecture
 
@@ -518,7 +532,7 @@ query {
 ### Core Capabilities
 
 - ✅ Full workspace migration
-- ✅ User and team migration
+- ✅ User matching and team migration
 - ✅ Board to blueprint conversion
 - ✅ Item to process transformation
 - ✅ Column value preservation
@@ -650,7 +664,8 @@ Every decision is made by the migrator's own rules. Where this README elsewhere 
 - Generate migration plan
 
 ### Phase 2: User Migration (5-15 minutes)
-- Transform Monday users to Tallyfy members
+- Match Monday users to Tallyfy members by email address
+- List the people who are missing
 - Create teams/groups
 - Map user permissions
 - Handle guest users

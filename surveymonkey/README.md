@@ -34,7 +34,7 @@ Transform your SurveyMonkey surveys with their multi-page structures, question l
 - **Custom Variables** -> Process Metadata
 - **File Uploads** -> Attachments or External Links
 - **Collectors** -> Metadata (reconfiguration needed)
-- **Team Members** -> Tallyfy Users
+- **Team Members** -> Matched to Tallyfy members by email address
 
 ## Prerequisites
 
@@ -130,6 +130,18 @@ Executes complete migration with progress tracking.
 ```
 Continues from last checkpoint if migration was interrupted.
 
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address and role. Their tasks stay unassigned.
+
+A dry run gives you the same list. If you invite those people before the real run, they get their tasks.
+
+The migration can also send the invitations itself. Each missing person then gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
+```
+
 ## AI-Powered Features
 
 This migrator uses AI as a critical component for intelligent survey transformation:
@@ -200,9 +212,9 @@ This migrator uses AI as a critical component for intelligent survey transformat
 - Generates transformation plan
 
 ### Phase 2: User Migration (5-15 minutes)
-- Maps SurveyMonkey team/group members to Tallyfy users
+- Matches SurveyMonkey team/group members to Tallyfy members by email address
 - Creates guest users from respondent emails
-- Preserves role assignments (admin, power, full, viewer)
+- Lists the team members who are missing, with their roles
 
 ### Phase 3: Survey Structure Transformation (30-60 minutes)
 - **Critical AI Decision**: Split or keep whole
