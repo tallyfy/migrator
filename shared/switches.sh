@@ -22,7 +22,7 @@ read_switches() {
     done
 
     if { echo "DRY_RUN=${DRY_RUN:-}"; cat "$env_file" 2>/dev/null; } |
-        grep -qiE "^[[:space:]]*(export[[:space:]]+)?DRY_RUN[[:space:]]*=[[:space:]\"']*(true|1|yes)([^[:alnum:]_]|\$)"; then
+        grep -qiE "^([^#]*[[:space:];])?DRY_RUN[[:space:]]*=[[:space:]\"']*(true|1|yes)([^[:alnum:]_]|\$)"; then
         DRY_RUN_SWITCH="--dry-run"
     fi
 

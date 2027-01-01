@@ -30,8 +30,8 @@ class UserTransformer:
         # skip below, so user migration silently produced nothing.
         email = monday_user.get('email') or ''
 
-        # Monday.com gives the role as switches
-        role = self._determine_role(monday_user)
+        # admin, member, view_only or guest
+        role = monday_user.get('kind')
         
         # Extract name parts
         name = (monday_user.get('name') or '').strip()
@@ -44,19 +44,17 @@ class UserTransformer:
             'firstname': first_name,
             'lastname': last_name,
             'role': role,
-            'active': monday_user.get('enabled', True),
+            'active': monday_user.get('status', 'ACTIVE') == 'ACTIVE',
             'title': monday_user.get('title', ''),
             'phone': monday_user.get('phone', ''),
             'location': monday_user.get('location', ''),
             'metadata': {
                 'source': 'monday',
                 'original_id': user_id,
-                'is_admin': monday_user.get('is_admin', False),
-                'is_guest': monday_user.get('is_guest', False),
-                'is_pending': monday_user.get('is_pending', False),
-                'is_view_only': monday_user.get('is_view_only', False),
+                'kind': role,
+                'status': monday_user.get('status'),
                 'created_at': monday_user.get('created_at'),
-                'photo_url': monday_user.get('photo_thumb', '')
+                'photo_url': (monday_user.get('photo_url') or {}).get('thumb', '')
             }
         }
         
@@ -114,30 +112,6 @@ class UserTransformer:
         logger.info(f"Transformed team '{team_name}' with {len(member_ids)} members")
         
         return tallyfy_group
-    
-    def _determine_role(self, user: Dict[str, Any]) -> str:
-        """Name the role that Monday.com gives this user.
-        
-        Args:
-            user: Monday.com user object
-            
-        Returns:
-            admin, viewer, guest or member
-        """
-        # Admin users
-        if user.get('is_admin'):
-            return 'admin'
-        
-        # View-only users
-        if user.get('is_view_only'):
-            return 'viewer'
-        
-        # Guest users
-        if user.get('is_guest'):
-            return 'guest'
-        
-        # Default to member
-        return 'member'
     
     def create_workspace_groups(self, workspaces: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Create groups based on Monday.com workspaces.
@@ -220,82 +194,6 @@ class UserTransformer:
                         permissions['viewers'].append(tallyfy_user)
         
         return permissions
-    
-    def create_user_migration_report(self, users: List[Dict[str, Any]],
-                                   teams: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Create detailed user migration report.
-        
-        Args:
-            users: List of Monday.com users
-            teams: List of Monday.com teams
-            
-        Returns:
-            Migration report with statistics
-        """
-        report = {
-            'total_users': len(users),
-            'total_teams': len(teams),
-            'role_distribution': {
-                'admins': 0,
-                'members': 0,
-                'viewers': 0,
-                'guests': 0
-            },
-            'user_status': {
-                'active': 0,
-                'pending': 0,
-                'disabled': 0
-            },
-            'teams_summary': [],
-            'warnings': [],
-            'role_mappings': []
-        }
-        
-        # Analyze users
-        for user in users:
-            # Count by role
-            if user.get('is_admin'):
-                report['role_distribution']['admins'] += 1
-            elif user.get('is_view_only'):
-                report['role_distribution']['viewers'] += 1
-            elif user.get('is_guest'):
-                report['role_distribution']['guests'] += 1
-            else:
-                report['role_distribution']['members'] += 1
-            
-            # Count by status
-            if user.get('is_pending'):
-                report['user_status']['pending'] += 1
-            elif not user.get('enabled', True):
-                report['user_status']['disabled'] += 1
-            else:
-                report['user_status']['active'] += 1
-            
-            # Check for issues
-            if not user.get('email'):
-                report['warnings'].append(f"User {user.get('id')} has no email address")
-            
-            if user.get('is_pending'):
-                report['warnings'].append(f"User {user.get('name', 'Unknown')} is pending activation")
-        
-        # Analyze teams
-        for team in teams:
-            team_summary = {
-                'name': team.get('name', 'Unnamed'),
-                'member_count': len(team.get('users', [])),
-                'owner_count': len(team.get('owners', []))
-            }
-            report['teams_summary'].append(team_summary)
-        
-        # Add role mapping summary
-        report['role_mappings'] = [
-            {'monday_role': 'Admin', 'tallyfy_role': 'Admin', 'count': report['role_distribution']['admins']},
-            {'monday_role': 'Member', 'tallyfy_role': 'Member', 'count': report['role_distribution']['members']},
-            {'monday_role': 'Viewer', 'tallyfy_role': 'Light', 'count': report['role_distribution']['viewers']},
-            {'monday_role': 'Guest', 'tallyfy_role': 'Light', 'count': report['role_distribution']['guests']}
-        ]
-        
-        return report
     
     def handle_guest_users(self, guest_users: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Handle guest users separately.

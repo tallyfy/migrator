@@ -54,7 +54,7 @@ class MondayClient:
             'Authorization': self.api_token,
             
             'Content-Type': 'application/json',
-            'API-Version': '2024-01'  # Latest API version
+            'API-Version': '2026-10'  # Each query below is written for this version
         })
         
         return session
@@ -161,8 +161,9 @@ class MondayClient:
                 description
                 created_at
                 settings {
-                    icon
-                    color
+                    icon {
+                        color
+                    }
                 }
             }
         }
@@ -195,7 +196,9 @@ class MondayClient:
                 state
                 workspace_id
                 permissions
-                tags
+                tags {
+                    name
+                }
                 groups {
                     id
                     title
@@ -371,12 +374,11 @@ class MondayClient:
                 title
                 phone
                 location
-                photo_thumb
-                is_admin
-                is_guest
-                is_pending
-                is_view_only
-                enabled
+                photo_url {
+                    thumb
+                }
+                kind
+                status
                 created_at
                 teams {
                     id

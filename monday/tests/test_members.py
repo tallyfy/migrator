@@ -24,8 +24,8 @@ def test_only_a_member_is_mapped(dry_run, mapped):
         setattr(migration, part, MagicMock())
 
     results = migration._phase_users([
-        {'id': 'm1', 'name': 'Ada Old', 'email': 'Ada@example.com', 'enabled': True},
-        {'id': 'm2', 'name': 'Bo New', 'email': 'bo@example.com', 'enabled': True},
+        {'id': 'm1', 'name': 'Ada Old', 'email': 'Ada@example.com', 'kind': 'member', 'status': 'ACTIVE'},
+        {'id': 'm2', 'name': 'Bo New', 'email': 'bo@example.com', 'kind': 'member', 'status': 'ACTIVE'},
     ], [])
 
     assert results == {'users_matched': 1, 'teams_created': 0, 'errors': []}

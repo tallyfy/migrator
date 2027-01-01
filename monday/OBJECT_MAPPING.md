@@ -215,9 +215,8 @@ Tallyfy Dropdown:
 | **Phone** | Phone | Direct transfer |
 | **Location** | Location | Direct transfer |
 | **Photo** | - | Not migrated |
-| **Is Admin** | Role = 'admin' | Role assignment |
-| **Is Guest** | Role = 'light' | Role assignment |
-| **Is Pending** | Active = false | Account status |
+| **Kind** | Role | `admin` stays 'admin', `member` is 'standard', `view_only` and `guest` are 'light' |
+| **Status** | Active | True only for `ACTIVE` |
 | **Teams** | Groups | Team membership |
 
 ### Team to Group Mapping

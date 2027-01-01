@@ -323,6 +323,8 @@ Tallyfy.
 `shared/tests/test_start_scripts.py` runs each `migrate.sh`, and
 `shared/tests/test_source_people.py` checks that a source client reads every page of its
 people. SurveyMonkey's list has no address, role or status, so its client asks for each person.
+monday refuses a whole query because of one wrong field. The test knows the fields of the API
+version that the client names, so change that version and the fields in the test together.
 
 ## Tallyfy API Contract: CREATING form fields on a template
 

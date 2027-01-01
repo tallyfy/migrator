@@ -19,18 +19,66 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 
 PEOPLE = [{'id': str(number), 'email': f'person{number}@example.com'} for number in range(450)]
 GROUPS = [{'id': f'g{number}', 'name': f'Group {number}'} for number in range(120)]
+TEAMS = [{'id': 't1', 'name': 'Sales'}]
+BOARDS = [{'id': 'b1', 'name': 'Deals', 'items_page': {'items': [{'id': 'i1', 'name': 'A deal'}]}}]
+
+
+# The fields that our queries read, as version 2026-10 of monday's API names them.
+# A field with fields of its own has their type after the colon.
+MONDAY = {
+    'Query': 'complexity:Complexity users:User teams:Team workspaces:Workspace boards:Board',
+    'Complexity': 'query reset_in_x_seconds',
+    'User': 'id name email kind status title phone location created_at photo_url:PhotoUrl teams:Team',
+    'PhotoUrl': 'thumb',
+    'Team': 'id name picture_url users:User owners:User',
+    'Workspace': 'id name kind description created_at settings:WorkspaceSettings',
+    'WorkspaceSettings': 'icon:WorkspaceIcon',
+    'WorkspaceIcon': 'color image',
+    'Board': 'id name description board_kind state workspace_id permissions created_at updated_at tags:Tag groups:Group '
+             'columns:Column views:BoardView owner:User items_page:ItemsResponse',
+    'Tag': 'id name color',
+    'Group': 'id title color position',
+    'Column': 'id title type settings_str description',
+    'BoardView': 'id name type settings_str',
+    'ItemsResponse': 'cursor items:Item',
+    'Item': 'id name state group:Group column_values:ColumnValue subitems:Item updates:Update assets:Asset created_at '
+            'updated_at creator:User',
+    'ColumnValue': 'id type text value',
+    'Update': 'id body created_at creator:User',
+    'Asset': 'id name url file_size uploaded_by:User',
+}
 
 
 def page_of(rows, page, size):
     return rows[(page - 1) * size:page * size]
 
 
+def refused_fields(words, kind='Query'):
+    """The fields between two braces that monday refuses: it has no such field, or the braces don't fit."""
+    known = dict((field + ':').split(':')[:2] for field in MONDAY.get(kind, '').split())
+    refused = []
+    while (name := words.pop(0)) != '}':
+        has_fields = words[0] == '{'
+        if name not in known or has_fields != bool(known[name]):
+            refused.append(f'{kind}.{name}')
+        if has_fields:
+            words.pop(0)
+            refused += refused_fields(words, known.get(name))
+    return refused
+
+
 def monday(path, asked, body):
     query = body['query']
-    name = re.search(r'(users|workspaces)', query).group(1)
+    words = re.findall(r'[{}]|\w+', re.sub(r'\(.*?\)', '', query, flags=re.DOTALL))
+    refused = refused_fields(words[words.index('{') + 1:])
+    if refused:
+        return {'errors': [{'message': f'Refused: {refused}'}]}
+    name = re.search(r'(users|workspaces|teams|boards)\b', query).group(1)
     page = body['variables'].get('page', 1) if 'page: $page' in query else 1
     limit = re.search(r'limit: (\d+)', query)
-    usual, most, rows = (200, 1000, PEOPLE) if name == 'users' else (25, 100, GROUPS)
+    usual, most, rows = {
+        'users': (200, 1000, PEOPLE), 'workspaces': (25, 100, GROUPS), 'teams': (200, 200, TEAMS), 'boards': (25, 100, BOARDS),
+    }[name]
     return {'data': {name: page_of(rows, page, min(int(limit.group(1)), most) if limit else usual)}}
 
 
@@ -74,6 +122,14 @@ def test_monday_gives_everybody(monkeypatch):
     client = client_of('monday', 'MondayClient', monday, monkeypatch)
     assert client.get_users() == PEOPLE
     assert client.get_workspaces() == GROUPS
+
+
+def test_monday_takes_every_query_of_a_migration(monkeypatch):
+    client = client_of('monday', 'MondayClient', monday, monkeypatch)
+    assert client.session.headers['API-Version'] == '2026-10'
+    assert client.get_teams() == TEAMS
+    assert list(client.get_boards('g1')) == BOARDS
+    assert list(client.get_board_items('b1')) == BOARDS[0]['items_page']['items']
 
 
 def test_surveymonkey_gives_everybody(monkeypatch):

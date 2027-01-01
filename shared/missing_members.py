@@ -28,7 +28,7 @@ ROLES = {
         'workspace_admin', 'process_admin', 'board_admin', 'app_admin',
     ),
     'light': (
-        'light', 'light_user', 'guest', 'anonymous_guest', 'viewer', 'readonly', 'external', 'respondent',
+        'light', 'light_user', 'guest', 'anonymous_guest', 'viewer', 'view_only', 'readonly', 'external', 'respondent',
     ),
 }
 

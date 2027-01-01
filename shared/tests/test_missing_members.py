@@ -255,8 +255,9 @@ class TestMissingPeople:
         ({'Role': 'light_user'}, 'light_user', 'light'),
     ]),
     ('monday', [
-        ({'is_admin': True}, 'admin', 'admin'), ({}, 'member', 'standard'),
-        ({'is_view_only': True}, 'viewer', 'light'), ({'is_guest': True}, 'guest', 'light'),
+        ({'kind': 'admin'}, 'admin', 'admin'), ({'kind': 'member'}, 'member', 'standard'),
+        ({'kind': 'view_only'}, 'view_only', 'light'), ({'kind': 'guest'}, 'guest', 'light'),
+        ({'kind': 'portal_user'}, 'portal_user', 'light'),
     ]),
     ('pipefy', [
         ({'role': 'admin'}, 'admin', 'admin'), ({'role': 'normal'}, 'normal', 'standard'),
@@ -474,7 +475,7 @@ class TestMissingMembers:
 
     @pytest.mark.parametrize('role, expected', [
         ('Super Admin', 'admin'), ('Admin', 'admin'), ('owner', 'standard'), ('member', 'standard'),
-        ('normal', 'standard'), ('light', 'light'), ('guest', 'light'),
+        ('normal', 'standard'), ('light', 'light'), ('guest', 'light'), ('view_only', 'light'),
     ])
     def test_gives_each_role_its_name_in_tallyfy(self, role, expected, send):
         people = MissingMembers(send)

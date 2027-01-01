@@ -39,11 +39,11 @@ KISSFLOW_PEOPLE = [
     {'Id': '5', 'FirstName': 'Eve', 'LastName': 'Gone', 'Email': 'eve@example.com', 'Status': 'inactive'},
 ]
 MONDAY_PEOPLE = [
-    {'id': '1', 'name': 'Ada Old', 'email': 'ada@example.com'},
-    {'id': '2', 'name': 'Bo New', 'email': 'bo@example.com', 'is_admin': True},
-    {'id': '3', 'name': 'Cy Guest', 'email': 'cy@example.com', 'is_guest': True},
-    {'id': '4', 'name': 'Dee Nomail', 'email': None},
-    {'id': '5', 'name': 'Eve Gone', 'email': 'eve@example.com', 'enabled': False},
+    {'id': '1', 'name': 'Ada Old', 'email': 'ada@example.com', 'kind': 'member', 'status': 'ACTIVE'},
+    {'id': '2', 'name': 'Bo New', 'email': 'bo@example.com', 'kind': 'admin', 'status': 'ACTIVE'},
+    {'id': '3', 'name': 'Cy Guest', 'email': 'cy@example.com', 'kind': 'guest', 'status': 'ACTIVE'},
+    {'id': '4', 'name': 'Dee Nomail', 'email': None, 'kind': None, 'status': 'ACTIVE'},
+    {'id': '5', 'name': 'Eve Gone', 'email': 'eve@example.com', 'kind': 'member', 'status': 'INACTIVE'},
 ]
 PIPEFY_PEOPLE = [
     {'id': '1', 'name': 'Ada Old', 'email': 'ada@example.com', 'role': 'member'},
@@ -103,6 +103,7 @@ SURVEYMONKEY_RESPONSES = {'data': [
 MONDAY_BOARD = {
     'id': 'b1', 'name': 'Sales', 'board_kind': 'public', 'state': 'active', 'workspace_id': 'w1', 'views': [],
     'groups': [{'id': 'g1', 'title': 'Open', 'position': '1'}],
+    'tags': [{'name': 'urgent'}],
     'columns': [
         {'id': 'c1', 'title': 'Name', 'type': 'name', 'settings_str': '{}'},
         {'id': 'c2', 'title': 'Owner', 'type': 'people', 'settings_str': '{}'},

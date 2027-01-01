@@ -48,6 +48,8 @@ DRY_RUNS = [
     ([], 'DRY_RUN=1', {}),
     ([], 'DRY_RUN=yes', {}),
     ([], 'export DRY_RUN="TRUE"', {}),
+    ([], 'FOO=1 DRY_RUN=true', {}),
+    ([], 'FOO=1;DRY_RUN=true', {}),
     ([], 'DRY_RUN=true', {'DRY_RUN': 'false'}),
     ([], '', {'DRY_RUN': 'true'}),
     ([], '', {'DRY_RUN': 'True'}),
@@ -60,13 +62,14 @@ REAL_RUNS = [
     ('DRY_RUN=false', {}),
     ('DRY_RUN=0', {}),
     ('# DRY_RUN=true', {}),
+    ('OLD_DRY_RUN=true', {}),
     ('', {'DRY_RUN': ''}),
     ('', {'DRY_RUN': 'false'}),
 ]
 
 
-def call(vendor, folder, *switches, line='', **settings):
-    """Runs the script with one more line in its .env and returns the one call of the migrator."""
+def start_script(vendor, folder, *switches, line='', **settings):
+    """Runs the script with one more line in its .env, and returns the run and the calls of the migrator."""
     shutil.copytree(os.path.join(REPO_ROOT, 'shared'), folder / 'shared', ignore=shutil.ignore_patterns('*.py*', 'tests'))
     home = folder / vendor
     (home / 'venv' / 'bin').mkdir(parents=True)
@@ -78,8 +81,14 @@ def call(vendor, folder, *switches, line='', **settings):
         ['bash', 'migrate.sh', *switches], cwd=home, input=ANSWERS.get(vendor, ''), capture_output=True, text=True,
         env={**os.environ, 'BASH_ENV': 'functions', 'CONFIG_FILE': '.env', **settings}, timeout=60,
     )
+    calls = home / 'calls'
+    return run, calls.read_text().splitlines() if calls.exists() else []
+
+
+def call(*args, **settings):
+    """The one call of the migrator, in a run of the script that ends well."""
+    run, calls = start_script(*args, **settings)
     assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
-    calls = (home / 'calls').read_text().splitlines()
     assert len(calls) == 1
     return calls[0].split()
 
@@ -109,7 +118,25 @@ class TestStartScript:
     def test_a_dry_run_stays_one(self, vendor, switches, line, settings, tmp_path):
         assert '--dry-run' in call(vendor, tmp_path, SWITCH, *switches, line=line, **settings)
 
+    @pytest.mark.parametrize('line', ['DRY_RUN_SWITCH=', f'INVITE_SWITCH={SWITCH}'])
+    def test_the_env_file_cannot_change_a_switch(self, vendor, line, tmp_path):
+        _, calls = start_script(vendor, tmp_path, '--dry-run', line=line)
+        # rocketlane's script doesn't load the file and goes on. The others stop at this line.
+        assert all('--dry-run' in handed_on and SWITCH not in handed_on for handed_on in calls)
+
     def test_a_report_stays_one(self, vendor, tmp_path):
         if vendor == 'monday':
             pytest.skip('its report is a choice in the menu')
         assert '--report-only' in call(vendor, tmp_path, SWITCH, '--report-only', line='REPORT_ONLY=false')
+
+
+def test_kissflow_has_a_short_switch_for_a_dry_run(tmp_path):
+    assert '--dry-run' in call('kissflow', tmp_path, SWITCH, '-d')
+
+
+@pytest.mark.parametrize('switch', ['-c', '--config'])
+def test_kissflow_reads_the_file_that_was_typed(switch, tmp_path):
+    other = tmp_path / 'other.env'
+    other.write_text('DRY_RUN=true\n')
+    settings = dict.fromkeys(SETTINGS, 'work')
+    assert '--dry-run' in call('kissflow', tmp_path, SWITCH, switch, str(other), **settings)

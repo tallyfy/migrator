@@ -565,7 +565,7 @@ This board used Table view in Monday.com. In Tallyfy:
         
         # Add board tags
         if board.get('tags'):
-            tags.extend(board['tags'])
+            tags.extend(tag['name'] for tag in board['tags'])
         
         # Add metadata tags
         tags.append('source:monday')
