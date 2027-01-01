@@ -313,6 +313,25 @@ def test_somebody_in_several_groups_is_invited_once_with_the_highest_role(
         'bo@example.com': 'standard', 'cy@example.com': 'light', 'fay@example.com': 'light'}
 
 
+@pytest.mark.parametrize('vendor, person_id, name', [('typeform', 'user_id', 'name'), ('surveymonkey', 'id', 'username')])
+def test_somebody_without_an_address_is_compared_by_id(vendor, person_id, name, tallyfy, tmp_path):
+    ada, dee = {person_id: '7', name: 'Ada Old'}, {person_id: '8', name: 'Dee Nomail'}
+    people = [
+        {**ada, 'group': 'g1', 'refused': True}, {**ada, 'group': 'g2', 'email': 'ada@example.com'},  # A member of Tallyfy.
+        {**dee, 'group': 'g1', 'refused': True}, {**dee, 'group': 'g2', 'refused': True},
+    ]
+    start(vendor, tallyfy, tmp_path, PEOPLE=json.dumps(people))
+    listed = [person['name'] for person in newest_report(tmp_path)['missing_members']]
+    assert sorted(listed) == (['Bo New', 'Dee Nomail'] if vendor == 'surveymonkey' else ['Dee Nomail'])
+
+
+def test_surveymonkey_lists_the_owner_of_the_token_once(tallyfy, tmp_path):
+    people = [{'username': 'work', 'refused': True}, {'username': 'Dee Nomail', 'refused': True}]
+    start('surveymonkey', tallyfy, tmp_path, PEOPLE=json.dumps(people))
+    listed = [(person['name'], person['email']) for person in newest_report(tmp_path)['missing_members']]
+    assert sorted(listed) == [('Bo New', 'bo@example.com'), ('Dee Nomail', '')]
+
+
 def test_surveymonkey_lists_somebody_whose_details_it_refuses(tallyfy, tmp_path):
     people = [{'username': 'bo.new', 'email': 'bo@example.com', 'type': 'admin', 'refused': True},
               {'username': 'Cy New', 'email': 'cy@example.com', 'type': 'admin'}]

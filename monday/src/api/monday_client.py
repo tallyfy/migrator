@@ -360,14 +360,14 @@ class MondayClient:
                 break
     
     def get_users(self) -> List[Dict[str, Any]]:
-        """Get all users in the account.
+        """Get all people in the account, without its service users, agents and portal users.
         
         Returns:
             List of user objects
         """
         query = """
         query ($page: Int) {
-            users(limit: 200, page: $page) {
+            users(limit: 200, page: $page, user_kind: {in: [ADMIN, MEMBER, GUEST, VIEW_ONLY]}) {
                 id
                 name
                 email

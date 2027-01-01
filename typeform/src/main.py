@@ -32,7 +32,7 @@ from src.utils.logger_config import setup_logger
 # typeform vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
-from shared.missing_members import add_invite_switch, dry_run_is_set, highest_role_first
+from shared.missing_members import add_invite_switch, dry_run_is_set, one_per_person
 
 logger = setup_logger(__name__)
 
@@ -255,7 +255,7 @@ class TypeformMigrator:
             logger.info(f"Organization config: {org_config['name']}")
         
         # Transform members
-        members = highest_role_first(discovery_data.get('workspace_members', []), 'role')
+        members = one_per_person(discovery_data.get('workspace_members', []), 'user_id', 'role')
         logger.info(f"Transforming {len(members)} workspace members...")
         
         for member in members:

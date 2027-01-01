@@ -145,19 +145,24 @@ class MissingMembers:
             return member['id']
 
 
-def highest_role_first(memberships: List[Dict[str, Any]], role_field: str) -> List[Dict[str, Any]]:
-    """Sorts memberships for somebody who is in several groups, because the first one counts.
+def one_per_person(memberships: List[Dict[str, Any]], id_field: str, role_field: str) -> List[Dict[str, Any]]:
+    """Gives somebody who is in several groups once, with the best of the memberships.
 
-    An active membership comes before one that isn't, and one with a role before one without.
+    That is one with an address, then an active one, then the one with the highest role.
     """
-    def rank(membership: Dict[str, Any]) -> Tuple[bool, bool, int]:
+    def rank(membership: Dict[str, Any]) -> Tuple[bool, bool, bool, int]:
         role = membership.get(role_field)
         return (
+            not membership.get('email'),
             (membership.get('status') or 'active') != 'active',
             not role,
             [*ROLES, None].index(_tallyfy_role(role)),
         )
-    return sorted(memberships, key=rank)
+
+    people: Dict[Any, Dict[str, Any]] = {}
+    for membership in sorted(memberships, key=rank):
+        people.setdefault(membership.get(id_field) or object(), membership)
+    return list(people.values())
 
 
 def _tallyfy_role(role: Optional[str]) -> Optional[str]:

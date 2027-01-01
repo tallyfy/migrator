@@ -314,7 +314,7 @@ The API's roles for a member are `admin`, `standard` and `light`. Hand on the so
 role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source
 account becomes `admin`. Somebody who owns or manages one workspace, board or process gets
 `standard`. A role the helper doesn't know becomes `light`, and the report says so. Somebody
-in several groups or workspaces gets the highest of these roles.
+in several groups or workspaces is listed once, with the highest of these roles.
 
 Somebody who only filled in a form becomes a guest, and only once that form is a template in
 Tallyfy.

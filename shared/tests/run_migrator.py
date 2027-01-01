@@ -118,19 +118,21 @@ MONDAY_ITEM = {
 
 def surveymonkey(client, method, address, **kwargs):
     """Answers in place of SurveyMonkey. Only the address of one person gives email, type and status."""
-    *_, members, number = address.split('/')
+    people = [{'id': str(number), 'group': 'g1', **person} for number, person in enumerate(SURVEYMONKEY_PEOPLE)]
+    *_, group, members, number = ['', *address.split('/')]
     if members == 'members':
-        person = SURVEYMONKEY_PEOPLE[int(number)]
+        person = next(person for person in people if (person['group'], person['id']) == (group, number))
         if person.get('refused'):
             raise requests.HTTPError('403 Client Error')
-        return {'id': number, **person}
+        return person
+    if number == 'members':
+        return {'data': [
+            {'id': person['id'], 'username': person['username'], 'href': f"https://example.com/members/{person['id']}"}
+            for person in people if person['group'] == members
+        ]}
     return {
         '/users/me': {'username': 'work', 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
-        '/groups': {'data': [{'id': 'g1', 'name': 'Team'}]},
-        '/groups/g1/members': {'data': [
-            {'id': str(number), 'username': person['username'], 'href': f'https://example.com/members/{number}'}
-            for number, person in enumerate(SURVEYMONKEY_PEOPLE)
-        ]},
+        '/groups': {'data': [{'id': 'g1', 'name': 'Team'}, {'id': 'g2', 'name': 'Other team'}]},
         '/surveys': {'data': [{'id': 's1', 'title': 'Contact'}] if RESPONDENTS else []},
         '/surveys/s1/details': {'id': 's1', 'title': 'Contact', 'pages': [{'id': 'p1', 'questions': [
             {'id': 'q1', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': 'Your address'}]},

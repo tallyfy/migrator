@@ -32,7 +32,7 @@ from src.utils.logger_config import setup_logger
 # surveymonkey vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
-from shared.missing_members import add_invite_switch, dry_run_is_set, highest_role_first
+from shared.missing_members import add_invite_switch, dry_run_is_set, one_per_person
 
 logger = setup_logger(__name__)
 
@@ -276,13 +276,19 @@ class SurveyMonkeyMigrator:
             logger.info(f"Organization config: {org_config['name']}")
 
         # Transform group members
-        members = highest_role_first(discovery_data.get('group_members', []), 'type')
+        members = list(discovery_data.get('group_members', []))
         if account.get('email') and account['email'] not in [member.get('email') for member in members]:
             # The person whose token this is. SurveyMonkey gives no role here.
+            own_ids = [
+                member['id'] for member in members
+                if member.get('username') and member['username'] == account.get('username')
+            ]
             members.append({
+                'id': own_ids[0] if own_ids else None,
                 'email': account['email'],
                 'username': f"{account.get('first_name') or ''} {account.get('last_name') or ''}".strip(),
             })
+        members = one_per_person(members, 'id', 'type')
         logger.info(f"Transforming {len(members)} group members...")
 
         for member in members:
