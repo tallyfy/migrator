@@ -41,6 +41,7 @@ class JotformClient:
         
         self.session = requests.Session()
         self.session.headers.update({
+            # Not in the address, because the text of each error has the address in it, and so has the log.
             'APIKEY': self.api_key,
             'Content-Type': 'application/x-www-form-urlencoded'
         })
@@ -50,12 +51,6 @@ class JotformClient:
     def _make_request(self, method: str, endpoint: str, **kwargs) -> Any:
         """Make API request with retries"""
         url = f"{self.base_url}/{endpoint}"
-        
-        # Add API key to URL params for GET requests
-        if method == 'GET':
-            if 'params' not in kwargs:
-                kwargs['params'] = {}
-            kwargs['params']['apiKey'] = self.api_key
         
         for attempt in range(3):
             try:

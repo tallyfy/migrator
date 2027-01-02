@@ -667,7 +667,7 @@ The migrator uses AI to determine the best mapping for Jotform's 500+ widgets:
 
 ### Credential Handling
 - API keys in environment variables only
-- No credentials in logs
+- No credentials in logs. An older version wrote the API key into `logs/` and onto the screen when a request failed, so delete the old files there. If somebody else could read them, delete the old key on the [API page of your account](https://www.jotform.com/myaccount/api), then make a new one. A new key alone doesn't switch off the old one
 - Secure token storage
 - Regular key rotation recommended
 

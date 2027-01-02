@@ -21,22 +21,14 @@ class TrelloClient:
         self.base_url = "https://api.trello.com/1"
         
         self.session = requests.Session()
-        self.params = {
-            'key': api_key,
-            'token': api_token
-        }
+        # Not in the address, because the text of each error has the address in it, and so has the log.
+        self.session.headers['Authorization'] = f'OAuth oauth_consumer_key="{api_key}", oauth_token="{api_token}"'
         
         logger.info("Trello client initialized")
     
     def _make_request(self, method: str, endpoint: str, **kwargs) -> Any:
         """Make API request with rate limit handling"""
         url = f"{self.base_url}{endpoint}"
-        
-        # Add auth params
-        if 'params' in kwargs:
-            kwargs['params'].update(self.params)
-        else:
-            kwargs['params'] = self.params
         
         for attempt in range(3):
             try:
@@ -183,10 +175,6 @@ class TrelloClient:
         except Exception as e:
             logger.error(f"❌ Trello API connection failed: {e}")
             return False
-    
-    def get_webhooks(self) -> List[Dict[str, Any]]:
-        """Get all webhooks for the token"""
-        return self._make_request('GET', f'/tokens/{self.api_token}/webhooks')
     
     def get_board_actions(self, board_id: str, filter: str = 'all', limit: int = 50) -> List[Dict[str, Any]]:
         """Get board activity/actions"""

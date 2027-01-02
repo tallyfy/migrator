@@ -52,7 +52,9 @@ class TrelloProductionClient:
         self.session = requests.Session()
         self.session.headers.update({
             'Accept': 'application/json',
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
+            # Not in the address, because the text of each error has the address in it, and so has the log.
+            'Authorization': f'OAuth oauth_consumer_key="{self.api_key}", oauth_token="{self.token}"'
         })
         
         # Rate limiting tracking
@@ -61,13 +63,6 @@ class TrelloProductionClient:
         self.hour_start = datetime.now()
         
         self.logger = logging.getLogger(__name__)
-    
-    def _get_auth_params(self) -> Dict[str, str]:
-        """Get authentication parameters for requests"""
-        return {
-            'key': self.api_key,
-            'token': self.token
-        }
     
     def _check_rate_limit(self):
         """Check and enforce rate limits"""
@@ -110,11 +105,6 @@ class TrelloProductionClient:
                      data: Dict = None) -> Any:
         """Make authenticated request to Trello API"""
         self._check_rate_limit()
-        
-        # Add authentication to params
-        if params is None:
-            params = {}
-        params.update(self._get_auth_params())
         
         url = f"{self.BASE_URL}{endpoint}"
         
@@ -325,10 +315,6 @@ class TrelloProductionClient:
             'organization_fields': 'all'
         }
         return self._make_request('GET', f'/boards/{board_id}/members', params)
-    
-    def get_webhooks(self) -> List[Dict[str, Any]]:
-        """Get all webhooks for authenticated token"""
-        return self._make_request('GET', f'/tokens/{self.token}/webhooks')
     
     def get_power_ups(self, board_id: str) -> List[Dict[str, Any]]:
         """Get enabled Power-Ups for a board"""
