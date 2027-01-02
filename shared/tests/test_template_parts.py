@@ -350,8 +350,8 @@ def test_only_what_somebody_misses_is_named(caplog):
 @pytest.mark.parametrize('key, shown', [
     *((key, False) for key in (
         'Secret', 'apiKey', 'API_KEY', 'X-Api-Key', 'access_key', 'privateKey', 'signing_key', 'auth', 'Authorization', 'authorisation',
-        'oauth2', 'credentials', 'access_token', 'tokens', 'clientSecret', 'customHeaders', 'user_password', 'passphrase', 'pass', 'pwd',
-        'Bearer', 'cookies', 'X-Signature', 'hmac', 'sharedKey', 'Subscription-Key')),
+        'oauth2', 'credentials', 'access_token', 'tokens', 'clientSecret', 'customHeaders', 'user_password', 'passphrase', 'passcode', 'pass', 'pwd',
+        'Bearer', 'cookies', 'X-Signature', 'hmac', 'sharedKey', 'Subscription-Key', 'encryption_key')),
     *((key, True) for key in ('keyword', 'author', 'authority', 'key', 'keyboard', 'tokenize', 'username', 'passed', 'bypass', 'signature_type'))])
 def test_a_key_that_sounds_like_a_secret_is_named_without_its_value(key, shown, caplog):
     hook = {'url': 'https://example.com/hook', key: 'hush'}
@@ -377,7 +377,7 @@ def test_the_value_of_a_name_that_sounds_like_a_secret(pair, shown):
     ('https://example.com/hook', 'https://example.com/hook'),
     ('https://example.com/hook?token=hush', 'https://example.com/hook' + REST_NOT_SHOWN),
     ('https://zoe:hush@example.com:8080/hook', 'https://example.com:8080/hook' + REST_NOT_SHOWN),
-    ('https://hush@example.com?mail=zoe@example.com', 'https://example.com' + REST_NOT_SHOWN),
+    ('https://hush@example.com?mail=zoe@example.org', 'https://example.com' + REST_NOT_SHOWN),
     ('https://example.com/@zoe', 'https://example.com/@zoe'),
     ('https://example.com/hook#access_token=hush', 'https://example.com/hook#access_token=...' + REST_NOT_SHOWN),
     ('example.com/hook?token=hush', 'example.com/hook?token=...' + REST_NOT_SHOWN),
