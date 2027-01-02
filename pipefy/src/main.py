@@ -39,6 +39,7 @@ from shared.form_field_values import (
     reshape_assignee_values,
 )
 from shared.kickoff_fields import KickoffFieldCache
+from shared.missing_members import add_invite_switch
 from shared.prerun_encoder import build_prerun_payload, resolve_capture
 
 logger = logging.getLogger(__name__)
@@ -147,7 +148,7 @@ class PipefyMigrationOrchestrator:
     
     def run(self, phases: Optional[List[str]] = None, dry_run: bool = False, 
             pipe_id: Optional[str] = None, skip_tables: bool = False, 
-            report_only: bool = False, resume: bool = False):
+            report_only: bool = False, resume: bool = False, invite_missing_members: bool = False):
         """
         Run the migration
         
@@ -158,7 +159,10 @@ class PipefyMigrationOrchestrator:
             skip_tables: Skip database table migration
             report_only: Generate report without migrating
             resume: If True, resume from last checkpoint
+            invite_missing_members: Invite the people who are not in Tallyfy yet
         """
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
+
         logger.info("=" * 80)
         logger.info(f"Starting Pipefy to Tallyfy Migration")
         logger.info(f"Migration ID: {self.migration_id}")
@@ -190,10 +194,11 @@ class PipefyMigrationOrchestrator:
         else:
             phases_to_run = all_phases
         
-        # Skip completed phases if resuming
+        # Skip completed phases if resuming. The people are looked up again, because
+        # somebody may have been invited since.
         if checkpoint:
             completed_phases = checkpoint.get('completed_phases', [])
-            phases_to_run = [p for p in phases_to_run if p not in completed_phases]
+            phases_to_run = [p for p in phases_to_run if p not in completed_phases or p == 'users']
         
         # Skip tables phase if requested
         if skip_tables and 'tables' in phases_to_run:
@@ -346,10 +351,6 @@ class PipefyMigrationOrchestrator:
         members = self.pipefy_client.list_users()
         logger.info(f"Found {len(members)} users to migrate")
         
-        if dry_run:
-            logger.info("DRY RUN - Skipping user creation")
-            return {'total': len(members), 'migrated': 0, 'dry_run': True}
-        
         successful = 0
         failed = 0
         
@@ -357,34 +358,17 @@ class PipefyMigrationOrchestrator:
             try:
                 # list_users() already flattens each member into a user dict
                 # with top-level keys: email, name, username, id, role.
-                tallyfy_user = {
-                    # `email`, not `text`. create_user() POSTs this dict
-                    # VERBATIM (tallyfy_client.py: `json=user_data`), so a
-                    # `text` key means the request carries no email at all --
-                    # and its success log reads
-                    # user_data.get('email', user_data.get('first_name')),
-                    # so it silently printed "Created user: Jane" instead.
-                    'email': member.get('email'),
-                    'first_name': member.get('name', '').split()[0] if member.get('name') else '',
-                    'last_name': ' '.join(member.get('name', '').split()[1:]) if member.get('name') else '',
-                    'username': member.get('username'),
-                    'external_ref': member.get('id'),
-                    'role': member.get('role', 'member')
-                }
-                
-                # Check if user exists
-                existing = self.tallyfy_client.find_user_by_email(tallyfy_user['email'])
-                
-                if existing:
-                    logger.debug(f"User already exists: {tallyfy_user['email']}")
-                    self.id_mapper.add_mapping(member['id'], existing['id'], 'user')
+                first_name, _, last_name = (member.get('name') or '').strip().partition(' ')
+                member_id = self.missing_members.member_id(
+                    email=member.get('email'),
+                    first_name=first_name,
+                    last_name=last_name,
+                    role=member.get('role')
+                )
+                if member_id:
                     successful += 1
-                else:
-                    # Create user in Tallyfy
-                    created = self.tallyfy_client.create_user(tallyfy_user)
-                    logger.debug(f"Created user: {tallyfy_user['email']}")
-                    self.id_mapper.add_mapping(member['id'], created['id'], 'user')
-                    successful += 1
+                    if not dry_run:
+                        self.id_mapper.add_mapping(member['id'], member_id, 'user')
                 
             except Exception as e:
                 logger.error(f"Failed to migrate user: {e}")
@@ -788,8 +772,8 @@ class PipefyMigrationOrchestrator:
             'due_date': card.get('due_date'),
             'created_at': card.get('created_at'),
             'external_ref': card.get('id'),
-            'assignees': [self.id_mapper.get_tallyfy_id(a.get('id'), 'user') 
-                         for a in card.get('assignees', [])],
+            'assignees': list(filter(None, (self.id_mapper.get_tallyfy_id(a.get('id'), 'user')
+                                            for a in card.get('assignees', [])))),
             'labels': [l.get('name') for l in card.get('labels', [])]
         }
     
@@ -1235,6 +1219,7 @@ class PipefyMigrationOrchestrator:
             'elapsed_time': self._get_elapsed_time(),
             'dry_run': dry_run,
             'results': results,
+            **self.missing_members.report(),
             'statistics': {
                 'pipefy_api_calls': self.pipefy_client.stats,
                 'tallyfy_api_calls': self.tallyfy_client.get_import_statistics() if hasattr(self.tallyfy_client, 'get_import_statistics') else {},
@@ -1316,6 +1301,8 @@ def main():
         help='Only run validation phase'
     )
     
+    add_invite_switch(parser)
+    
     args = parser.parse_args()
     
     try:
@@ -1335,7 +1322,8 @@ def main():
             pipe_id=args.pipe_id,
             skip_tables=args.skip_tables,
             report_only=args.report_only,
-            resume=args.resume
+            resume=args.resume,
+            invite_missing_members=args.invite_missing_members
         )
         
     except KeyboardInterrupt:

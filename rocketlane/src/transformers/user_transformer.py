@@ -52,15 +52,12 @@ class UserTransformer:
         """
         self.transformation_stats['users_total'] += 1
         
-        # Determine role based on RocketLane permissions
-        tallyfy_role = self._determine_tallyfy_role(user)
-        
         # Create Tallyfy user structure
         tallyfy_user = {
             'email': user.get('email'),
             'firstname': user.get('first_name', ''),
             'lastname': user.get('last_name', ''),
-            'role': tallyfy_role,
+            'role': user.get('role'),
             'metadata': {
                 'source': 'rocketlane',
                 'original_id': user.get('id'),
@@ -292,33 +289,6 @@ class UserTransformer:
         self.team_id_map[team['id']] = f"team_{team['id']}"
         
         return group
-    
-    def _determine_tallyfy_role(self, user: Dict[str, Any]) -> str:
-        """Determine Tallyfy role based on RocketLane permissions"""
-        rl_role = user.get('role', '').lower()
-        permissions = user.get('permissions', [])
-        
-        # Direct role mapping
-        role_map = {
-            'admin': 'admin',
-            'administrator': 'admin',
-            'owner': 'owner',
-            'manager': 'admin',
-            'project_manager': 'member',
-            'team_lead': 'member',
-            'member': 'member',
-            'user': 'member',
-            'viewer': 'guest',
-            'readonly': 'guest',
-            'guest': 'guest'
-        }
-        
-        # Check permissions for elevated access
-        admin_permissions = ['manage_users', 'manage_projects', 'manage_billing']
-        if any(perm in permissions for perm in admin_permissions):
-            return 'admin'
-        
-        return role_map.get(rl_role, 'member')
     
     def transform_users_batch(self, users: List[Dict[str, Any]]) -> Dict[str, List[Dict]]:
         """

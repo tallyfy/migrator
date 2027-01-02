@@ -16,6 +16,7 @@ _sys.path.insert(
     _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))),
 )
 from shared.capture_shapes import normalize_captures
+from shared.missing_members import MissingMembers
 from shared.tallyfy_queries import member_by_email
 
 from requests.adapters import HTTPAdapter
@@ -104,10 +105,14 @@ class TallyfyClient:
         return f"{self.base_url}/organizations/{self.organization_id}{path}"
 
     def _query(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
-        """Send a query for the helpers in shared/tallyfy_queries.py."""
+        """Post to a path inside the organization, for the helpers in shared/."""
         response = self.session.post(self._url(path), json=body)
         response.raise_for_status()
         return response.json()
+
+    def missing_members(self, invite: bool, dry_run: bool) -> MissingMembers:
+        """Finds the members of a migration, and lists or invites the people who are missing."""
+        return MissingMembers(self._query, invite, dry_run)
     
     def test_connection(self) -> Dict[str, Any]:
         """Test API connectivity.
@@ -116,36 +121,6 @@ class TallyfyClient:
             Organization info if successful
         """
         response = self.session.get(f"{self.base_url}/organizations/{self.organization_id}")
-        response.raise_for_status()
-        return response.json()
-    
-    def create_member(self, email: str, first_name: str, last_name: str,
-                     role: str = 'member') -> Dict[str, Any]:
-        """Create a new member.
-        
-        Args:
-            email: User email
-            first_name: First name
-            last_name: Last name
-            role: Member role (admin, member, light)
-            
-        Returns:
-            Created member object
-        """
-        data = {
-            "email": email,
-            'firstname': first_name,
-            'lastname': last_name,
-            'role': role,
-            'organization_id': self.organization_id
-        }
-        response = self.session.post(f"{self.base_url}/members", json=data)
-        
-        if response.status_code == 409:
-            # User already exists
-            logger.info(f"Member {email} already exists")
-            return self.get_member_by_email(email)
-            
         response.raise_for_status()
         return response.json()
     

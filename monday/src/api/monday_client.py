@@ -54,7 +54,7 @@ class MondayClient:
             'Authorization': self.api_token,
             
             'Content-Type': 'application/json',
-            'API-Version': '2024-01'  # Latest API version
+            'API-Version': '2026-10'  # Each query below is written for this version
         })
         
         return session
@@ -108,6 +108,18 @@ class MondayClient:
         
         return data.get('data', {})
     
+    def _get_all_pages(self, query: str, name: str) -> List[Dict[str, Any]]:
+        """Get every row of a list. The query takes the number of the page as $page."""
+        rows = []
+        page = 1
+        
+        while True:
+            page_rows = self.execute_query(query, {'page': page}).get(name)
+            if not page_rows:
+                return rows
+            rows.extend(page_rows)
+            page += 1
+    
     def test_connection(self) -> Dict[str, Any]:
         """Test API connectivity and get account info.
         
@@ -141,23 +153,23 @@ class MondayClient:
             List of workspace objects
         """
         query = """
-        query {
-            workspaces {
+        query ($page: Int) {
+            workspaces(limit: 25, page: $page) {
                 id
                 name
                 kind
                 description
                 created_at
                 settings {
-                    icon
-                    color
+                    icon {
+                        color
+                    }
                 }
             }
         }
         """
         
-        result = self.execute_query(query)
-        return result.get('workspaces', [])
+        return self._get_all_pages(query, 'workspaces')
     
     def get_boards(self, workspace_id: Optional[int] = None,
                   limit: int = 100) -> Generator[Dict[str, Any], None, None]:
@@ -184,7 +196,9 @@ class MondayClient:
                 state
                 workspace_id
                 permissions
-                tags
+                tags {
+                    name
+                }
                 groups {
                     id
                     title
@@ -346,26 +360,25 @@ class MondayClient:
                 break
     
     def get_users(self) -> List[Dict[str, Any]]:
-        """Get all users in the account.
+        """Get all people in the account, without its service users, agents and portal users.
         
         Returns:
             List of user objects
         """
         query = """
-        query {
-            users {
+        query ($page: Int) {
+            users(limit: 200, page: $page, user_kind: {in: [ADMIN, MEMBER, GUEST, VIEW_ONLY]}) {
                 id
                 name
                 email
                 title
                 phone
                 location
-                photo_thumb
-                is_admin
-                is_guest
-                is_pending
-                is_view_only
-                enabled
+                photo_url {
+                    thumb
+                }
+                kind
+                status
                 created_at
                 teams {
                     id
@@ -375,8 +388,7 @@ class MondayClient:
         }
         """
         
-        result = self.execute_query(query)
-        return result.get('users', [])
+        return self._get_all_pages(query, 'users')
     
     def get_teams(self) -> List[Dict[str, Any]]:
         """Get all teams in the account.

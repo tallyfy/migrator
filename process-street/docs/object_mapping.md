@@ -124,10 +124,10 @@ This document provides a comprehensive mapping between Process Street and Tallyf
 | Process Street Role | Tallyfy Role | Permissions |
 |--------------------|--------------|-------------|
 | Admin | admin | Full access |
-| Manager | admin | Full access |
-| Member | member | Standard access |
+| Manager | standard | Standard access |
+| Member | standard | Standard access |
 | Guest | light | Limited access |
-| Anonymous Guest | guest | External access |
+| Anonymous Guest | light | Limited access |
 
 ## 7. Group/Team Mapping
 
@@ -258,7 +258,7 @@ This document provides a comprehensive mapping between Process Street and Tallyf
 ## Validation Checklist
 
 - [ ] All organizations mapped with unique slugs
-- [ ] All users imported with correct roles
+- [ ] All missing people invited with correct roles
 - [ ] Templates preserve all task structures
 - [ ] Form fields maintain data types
 - [ ] Active runs maintain correct state

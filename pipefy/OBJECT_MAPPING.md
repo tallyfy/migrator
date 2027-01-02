@@ -143,7 +143,7 @@ Pipefy's database tables have NO direct equivalent in Tallyfy. Migration strateg
 ## Feature Comparison
 
 ### ✅ Fully Supported Migrations
-- User accounts and profiles
+- User accounts, matched to Tallyfy members by email address
 - Basic pipe structure (as sequential process)
 - Field data and values
 - Comments and activity

@@ -137,6 +137,18 @@ Executes complete migration with progress tracking.
 ```
 Continues from last checkpoint if migration was interrupted.
 
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in RocketLane and role for Tallyfy. Only an administrator of the whole RocketLane account gets the role `admin`. Their tasks stay unassigned.
+
+A dry run gives you the same list, so you can invite those people before the real run.
+
+The migration can also send the invitations itself. Everyone it invites gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
+```
+
 ## 🤖 AI-Powered Features
 
 This migrator includes optional AI augmentation for intelligent decision-making during complex transformations:
@@ -192,7 +204,7 @@ The migrator works perfectly without AI using intelligent heuristics:
 
 ### Phase 2: Customer & User Migration (10-30 minutes)
 - Transforms RocketLane customers to appropriate Tallyfy entities
-- Maps internal users to Tallyfy members
+- Matches internal users to Tallyfy members by email address and lists who is missing
 - Handles customer portal access patterns
 - Creates groups for team structures
 - Establishes ID mappings for relationships

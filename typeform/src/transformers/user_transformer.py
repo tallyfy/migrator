@@ -15,13 +15,6 @@ class UserTransformer:
     
     def __init__(self):
         """Initialize user transformer"""
-        self.role_mapping = {
-            'owner': 'admin',
-            'admin': 'admin', 
-            'contributor': 'member',
-            'viewer': 'guest',
-            'custom': 'member'
-        }
         logger.info("Typeform user transformer initialized")
     
     def transform(self, member: Dict[str, Any]) -> Dict[str, Any]:
@@ -30,21 +23,20 @@ class UserTransformer:
         # Extract member details
         email = member.get('email', '')
         name = member.get('name', member.get('alias', ''))
-        role = member.get('role', 'viewer').lower()
+        role = member.get('role')
+        if role == 'admin':  # Of this workspace, not of the whole account
+            role = 'workspace_admin'
         
         # If no name, derive from email
         if not name and email:
             name = email.split('@')[0].replace('.', ' ').title()
-        
-        # Map role
-        tallyfy_role = self.role_mapping.get(role, 'guest')
         
         # Create user object
         user = {
             'email': email,
             'first_name': self._extract_first_name(name),
             'last_name': self._extract_last_name(name),
-            'role': tallyfy_role,
+            'role': role,
             'metadata': {
                 'source': 'typeform',
                 'typeform_user_id': member.get('user_id'),
@@ -62,7 +54,7 @@ class UserTransformer:
             user['status'] = 'active'
         
         # Add permissions based on role
-        user['permissions'] = self._get_permissions(role)
+        user['permissions'] = self._get_permissions((role or 'viewer').lower())
         
         return user
     

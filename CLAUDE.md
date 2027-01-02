@@ -182,8 +182,8 @@ same file (a sibling `FIELD_VALIDATIONS` keyed by the same column type, a surviv
 `# With URL validation` comment, or the vendor's own README).
 
 **`text` is not universally wrong.** It is the correct internal key when the caller
-unpacks the dict -- `create_member(email=member["text"], ...)` -- and wrong only when
-the whole dict is POSTed (`create_user(user_data)` does `json=user_data`). The first
+unpacks the dict -- `member_id(email=member["text"], ...)` -- and wrong only when
+the whole dict is POSTed (`json=user_data`). The first
 version of that gate flagged both and would have "fixed" two working migrators into
 breakage. Check how the caller sends it before changing a key.
 
@@ -294,6 +294,37 @@ use `POST /organizations/{org}/{users|checklists|runs}/query`:
 looping over it, or taking its length, reads the two keys and no rows. Every client sends
 `X-Tallyfy-Client: APIClient`. `shared/tests/test_tallyfy_queries.py` runs all 17 clients
 against a local server that answers this way.
+
+**A migration doesn't create members.** It gives each person to
+`shared/missing_members.py`, which answers with the member's id, or with `None` and a line
+in the report. Somebody without an id gets no mapping, so the tasks stay unassigned.
+
+The API adds a member in one way, `POST /organizations/{org}/users/invite`, and that sends
+the person an email. Only the helper calls it, and only with `--invite-missing-members`.
+The eight migrators that look up people have this switch, and it is off by default. The
+other nine don't look up people, so they don't have it. A dry run sends no invitation.
+
+Each `migrate.sh` of these migrators reads both switches with `shared/switches.sh`. The
+invitation switch counts only when it is typed. A dry run counts when `--dry-run` is typed,
+or when `DRY_RUN` is `true`, `1` or `yes` in the environment or in the `.env`. One of these
+is enough, and nothing turns it off again. When you start python directly, `DRY_RUN` is only
+sure to hold back the invitations, so type `--dry-run` there.
+
+The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
+role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source
+account becomes `admin`. Somebody who owns or manages one workspace, board or process gets
+`standard`. A role the helper doesn't know becomes `light`, and the report says so. Somebody
+in several groups or workspaces is listed once, with the highest of these roles.
+
+Somebody who only filled in a form becomes a guest, and only once that form is a template in
+Tallyfy.
+
+`shared/tests/test_missing_members.py` runs each of these migrations against a local server.
+`shared/tests/test_start_scripts.py` runs each `migrate.sh`, and
+`shared/tests/test_source_people.py` checks that a source client reads every page of its
+people. SurveyMonkey's list has no address, role or status, so its client asks for each person.
+monday refuses a whole query because of one wrong field. The test knows the fields of the API
+version that the client names, so change that version and the fields in the test together.
 
 ## Tallyfy API Contract: CREATING form fields on a template
 
@@ -468,8 +499,8 @@ All migrators follow this pattern:
 - Generate migration plan
 
 ### Phase 2: Users
-- Migrate users and teams
-- Map roles and permissions
+- Match people to members by email address, and list who is missing
+- Migrate teams
 - Establish ID mappings
 
 ### Phase 3: Templates/Forms

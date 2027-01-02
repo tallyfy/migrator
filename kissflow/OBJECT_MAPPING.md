@@ -39,7 +39,7 @@
 |--------------|--------------|---------------|
 | **Super Admin** | Admin | Full system access |
 | **Admin** | Admin | Organization management |
-| **Developer** | Admin | Treated as admin in Tallyfy |
+| **Developer** | Member | Standard user |
 | **Process Admin** | Member | Standard user with process rights |
 | **Board Admin** | Member | Standard user with board rights |
 | **App Admin** | Member | Standard user with app rights |
@@ -241,7 +241,7 @@ Tallyfy Reference:
 - **User Adoption**: % of users successfully transitioned
 
 ### Validation Checkpoints
-1. ✅ All users created with correct roles
+1. ✅ All users matched to members, missing people invited
 2. ✅ All templates created with steps
 3. ✅ Field mappings preserve data types
 4. ✅ Running instances migrated with data

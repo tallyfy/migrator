@@ -185,7 +185,7 @@ class TestUserTransformer:
         # The member payload carries the email under `text`, matching every other
         # vendor's user_transformer in this repo.
         assert result['text'] == 'admin@company.com'
-        assert result['role'] == 'admin'
+        assert result['role'] == 'super_admin'
         assert result['active'] == True
     
     def test_a_phone_number_does_not_overwrite_the_email(self):
@@ -221,8 +221,8 @@ class TestUserTransformer:
         assert settings['notifications']['email'] is False
         assert settings['notifications']['in_app'] is True
 
-    def test_developer_becomes_admin(self):
-        """Test developers are treated as admins."""
+    def test_a_developer_stays_a_developer(self):
+        """Only shared/missing_members.py knows the role in Tallyfy."""
         kissflow_user = {
             'Id': 'user_2',
             'Email': 'dev@company.com',
@@ -232,7 +232,7 @@ class TestUserTransformer:
         
         result = self.transformer.transform_user(kissflow_user)
         
-        assert result['role'] == 'admin'  # Developers → Admins
+        assert result['role'] == 'developer'
     
     def test_department_group_creation(self):
         """Test department-based groups."""

@@ -146,6 +146,7 @@ run_migration() {
     cmd="$cmd --api-token '$MONDAY_API_TOKEN'"
     cmd="$cmd --tallyfy-key '$TALLYFY_API_KEY'"
     cmd="$cmd --tallyfy-org '$TALLYFY_ORGANIZATION'"
+    cmd="$cmd $DRY_RUN_SWITCH $INVITE_SWITCH"
     
     # Add mode-specific arguments
     case $mode in
@@ -293,6 +294,25 @@ main() {
 
 # Trap cleanup on exit
 trap cleanup EXIT
+
+# --dry-run: Preview a migration without making changes, whatever is chosen in the menu.
+# --invite-missing-members: Invite the people who are not in Tallyfy yet.
+# Each of them gets an email.
+for typed in "$@"; do
+    case $typed in
+        --dry-run|--invite-missing-members) ;;
+        *)
+            print_error "Unknown option: $typed"
+            exit 1
+            ;;
+    esac
+done
+
+source "$SCRIPT_DIR/../shared/switches.sh"
+read_switches "$ENV_FILE" "$@"
+if [ -n "$DRY_RUN_SWITCH" ]; then
+    print_info "Running in DRY RUN mode - no changes will be made"
+fi
 
 # Run main function
 main

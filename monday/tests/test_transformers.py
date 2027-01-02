@@ -160,6 +160,11 @@ class TestBoardTransformer(unittest.TestCase):
         self.assertIn('metadata', result)
         self.assertEqual(result['metadata']['original_id'], '123456')
     
+    def test_tags_keep_their_names(self):
+        board = {'id': 'b1', 'name': 'Sales', 'tags': [{'name': 'urgent'}, {'name': 'late'}]}
+        tags = self.transformer.transform_board_to_blueprint(board)['tags']
+        self.assertEqual(tags[:2], ['urgent', 'late'])
+    
     def test_kanban_view_transformation(self):
         """Test Kanban view paradigm shift."""
         board = {
@@ -247,8 +252,8 @@ class TestUserTransformer(unittest.TestCase):
             'id': 'u123',
             'name': 'John Doe',
             'email': 'john@example.com',
-            'enabled': True,
-            'is_admin': False,
+            'kind': 'member',
+            'status': 'ACTIVE',
             'title': 'Developer'
         }
         
@@ -259,7 +264,14 @@ class TestUserTransformer(unittest.TestCase):
         self.assertEqual(result['firstname'], 'John')
         self.assertEqual(result['lastname'], 'Doe')
         self.assertEqual(result['role'], 'member')
+        self.assertTrue(result['active'])
         self.assertEqual(result['title'], 'Developer')
+    
+    def test_only_an_active_user_is_active(self):
+        """Somebody who was deactivated or never accepted the invitation is not."""
+        for status in ('INACTIVE', 'PENDING'):
+            user = {'id': 'u1', 'name': 'Eve Gone', 'email': 'eve@example.com', 'status': status}
+            self.assertFalse(self.transformer.transform_user(user)['active'])
     
     def test_admin_user_transformation(self):
         """Test admin user transformation."""
@@ -267,7 +279,7 @@ class TestUserTransformer(unittest.TestCase):
             'id': 'u456',
             'name': 'Admin User',
             'email': 'admin@example.com',
-            'is_admin': True
+            'kind': 'admin'
         }
         
         result = self.transformer.transform_user(admin_user)
@@ -280,12 +292,12 @@ class TestUserTransformer(unittest.TestCase):
             'id': 'u789',
             'name': 'Guest User',
             'email': 'guest@example.com',
-            'is_guest': True
+            'kind': 'guest'
         }
         
         result = self.transformer.transform_user(guest_user)
         
-        self.assertEqual(result['role'], 'light')
+        self.assertEqual(result['role'], 'guest')
     
     def test_team_transformation(self):
         """Test team transformation."""
@@ -321,7 +333,7 @@ class TestUserTransformer(unittest.TestCase):
         self.assertIn('user1@example.com', result['members'])
     
     def test_user_without_email(self):
-        """Test user without email is skipped."""
+        """A person without an address is handed on, so that the report names them."""
         user_no_email = {
             'id': 'u999',
             'name': 'No Email User'
@@ -329,7 +341,7 @@ class TestUserTransformer(unittest.TestCase):
         
         result = self.transformer.transform_user(user_no_email)
         
-        self.assertIsNone(result)
+        self.assertEqual((result['text'], result['firstname']), ('', 'No'))
 
 
 class TestInstanceTransformer(unittest.TestCase):

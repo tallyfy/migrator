@@ -34,8 +34,18 @@ from utils.logger_config import setup_logging
 # rocketlane/src, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache
+from shared.missing_members import add_invite_switch
 
 logger = logging.getLogger(__name__)
+
+# The results each phase uses. A project becomes a process of its template, with its people.
+NEEDS = {
+    'discovery': [],
+    'users_customers': ['discovery'],
+    'templates': ['discovery'],
+    'projects': ['discovery', 'users_customers', 'templates'],
+    'validation': ['discovery'],
+}
 
 
 class RocketLaneMigrationOrchestrator:
@@ -105,7 +115,8 @@ class RocketLaneMigrationOrchestrator:
         timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
         return f"rl_migration_{timestamp}"
     
-    def run(self, dry_run: bool = False, resume: bool = False, phases: Optional[List[str]] = None):
+    def run(self, dry_run: bool = False, resume: bool = False, phases: Optional[List[str]] = None,
+            invite_missing_members: bool = False):
         """
         Run the 5-phase migration
         
@@ -113,7 +124,10 @@ class RocketLaneMigrationOrchestrator:
             dry_run: If True, simulate without making changes
             resume: If True, resume from last checkpoint
             phases: Specific phases to run (None for all)
+            invite_missing_members: Invite the people who are not in Tallyfy yet
         """
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
+
         logger.info("=" * 80)
         logger.info("Starting RocketLane to Tallyfy Migration")
         logger.info(f"Paradigm Shift: Customer PSA → Internal Workflow Automation")
@@ -157,8 +171,17 @@ class RocketLaneMigrationOrchestrator:
         results = {}
         completed_phases = checkpoint.get('completed_phases', []) if checkpoint else []
         
-        try:
-            for phase in phases_to_run:
+        go_on = os.getenv('CONTINUE_ON_ERROR', 'false').lower() == 'true'
+        failed = []
+
+        for phase in phases_to_run:
+            missing = [needed for needed in NEEDS[phase] if needed in failed] if go_on else failed
+            if missing:
+                logger.error(f"Phase {phase} not run: {missing[0]} failed")
+                results[phase] = {'not_run': f'{missing[0]} failed'}
+                continue
+
+            try:
                 logger.info(f"\n{'=' * 60}")
                 logger.info(f"PHASE: {phase.upper()}")
                 logger.info(f"{'=' * 60}")
@@ -182,25 +205,23 @@ class RocketLaneMigrationOrchestrator:
                 completed_phases.append(phase)
                 
                 # Save checkpoint after each phase
-                self.checkpoint_manager.save_checkpoint({
-                    'last_phase': phase,
-                    'completed_phases': completed_phases,
-                    'results': results,
-                    'timestamp': datetime.utcnow().isoformat()
-                })
+                self.checkpoint_manager.save_checkpoint(phase, 'phase', phase)
                 
                 logger.info(f"✓ Phase {phase} completed in {phase_duration:.1f} seconds")
                 
-        except Exception as e:
-            self.error_handler.handle_error(e, phase)
-            if not os.getenv('CONTINUE_ON_ERROR', 'false').lower() == 'true':
-                raise
+            except Exception as e:
+                logger.error(f"Phase {phase} failed: {e}", exc_info=True)
+                results[phase] = {'error': str(e)}
+                failed.append(phase)
         
         # Generate final report
         self._generate_report(results, dry_run)
         
+        if failed:
+            raise RuntimeError(f"Phases that failed: {', '.join(failed)}")
+
         logger.info("\n" + "=" * 80)
-        logger.info("🎉 Migration completed successfully!")
+        logger.info(f"Migration completed, errors: {self._count_errors(results)}")
         logger.info(f"Total time: {self._get_elapsed_time()}")
         logger.info("=" * 80)
     
@@ -320,29 +341,37 @@ class RocketLaneMigrationOrchestrator:
             'mappings': []
         }
         
-        if dry_run:
-            logger.info("DRY RUN - Skipping actual migration")
-            return results
-        
         try:
             # Load discovery data
             discovery = self._load_discovery_data()
             
-            # Migrate internal users first
-            logger.info("Migrating internal users...")
+            # Match internal users to members first
+            logger.info("Matching internal users to members...")
             for user in discovery['users']:
                 results['users']['total'] += 1
                 try:
-                    transformed_user = self.user_transformer.transform_user(user)
-                    created_user = self.tallyfy_client.create_user(transformed_user)
-                    
-                    # Store mapping
-                    self.checkpoint_manager.save_id_mapping(user['id'], created_user['id'], 'user')
-                    results['users']['successful'] += 1
+                    person = self.user_transformer.transform_internal_user(user)
+                    member_id = self.missing_members.member_id(
+                        email=person['email'],
+                        first_name=person['firstname'],
+                        last_name=person['lastname'],
+                        role=person['role'],
+                        active=person['active']
+                    )
+                    if member_id:
+                        results['users']['successful'] += 1
+                        if not dry_run:
+                            self.checkpoint_manager.save_id_mapping(user['id'], member_id, 'user')
                     
                 except Exception as e:
                     logger.error(f"Failed to migrate user {user.get('email')}: {e}")
                     results['users']['failed'] += 1
+            
+            logger.info(f"✓ Users matched: {results['users']['successful']}/{results['users']['total']}")
+            
+            if dry_run:
+                logger.info("DRY RUN - Skipping customers")
+                return results
             
             # Handle customers based on portal configuration
             customer_handling = os.getenv('CUSTOMER_PORTAL_HANDLING', 'guest_users')
@@ -368,7 +397,6 @@ class RocketLaneMigrationOrchestrator:
                     logger.error(f"Failed to migrate customer {customer.get('name')}: {e}")
                     results['customers']['failed'] += 1
             
-            logger.info(f"✓ Users migrated: {results['users']['successful']}/{results['users']['total']}")
             logger.info(f"✓ Customers migrated: {results['customers']['successful']}/{results['customers']['total']}")
             
         except Exception as e:
@@ -639,18 +667,16 @@ class RocketLaneMigrationOrchestrator:
         """
         logger.info("✅ Phase 5: Validating migration...")
         
-        validation_results = self.validator.validate_migration(
-            self.checkpoint_manager.get_all_mappings()
-        )
+        validation_results = self.validator.validate_migration({
+            'user_mappings': self.checkpoint_manager.get_all_id_mappings('user'),
+            'template_mappings': self.checkpoint_manager.get_all_id_mappings('template'),
+            'process_mappings': self.checkpoint_manager.get_all_id_mappings('project')
+        })
         
         # Log validation results
-        logger.info("\n📊 Validation Results:")
-        for check, result in validation_results.items():
-            status = "✓" if result['passed'] else "✗"
-            logger.info(f"  {status} {check}: {result['message']}")
-            if not result['passed'] and result.get('details'):
-                for detail in result['details']:
-                    logger.warning(f"    - {detail}")
+        summary = validation_results['summary']
+        logger.info(f"\n📊 Validation: {validation_results['status']}, "
+                    f"{summary['validated']} of {summary['total_items']} items validated")
         
         # Generate manual review list
         manual_review = self._generate_manual_review_list(validation_results)
@@ -786,17 +812,11 @@ class RocketLaneMigrationOrchestrator:
     
     def _generate_manual_review_list(self, validation_results: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Generate list of items requiring manual review"""
-        review_items = []
-        
-        for check, result in validation_results.items():
-            if not result['passed']:
-                review_items.append({
-                    'type': check,
-                    'description': result['message'],
-                    'details': result.get('details', [])
-                })
-        
-        return review_items
+        return [
+            {'type': check, 'description': f"{error['source_id']}: {error['error']}"}
+            for check in ('users', 'templates', 'processes')
+            for error in validation_results[check]['errors']
+        ]
     
     def _get_elapsed_time(self) -> str:
         """Get elapsed time since migration started"""
@@ -807,6 +827,14 @@ class RocketLaneMigrationOrchestrator:
         
         return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
     
+    @staticmethod
+    def _count_errors(results: Dict[str, Any]) -> int:
+        """The phases that stopped, and the items that failed in the others"""
+        return sum(
+            ('error' in phase) + sum(part['failed'] for part in phase.values() if isinstance(part, dict) and 'failed' in part)
+            for phase in results.values()
+        )
+    
     def _generate_report(self, results: Dict[str, Any], dry_run: bool):
         """Generate comprehensive migration report"""
         report = {
@@ -816,12 +844,13 @@ class RocketLaneMigrationOrchestrator:
             'elapsed_time': self._get_elapsed_time(),
             'dry_run': dry_run,
             'phases': results,
+            **self.missing_members.report(),
             'statistics': {
                 'tallyfy_resources': self.tallyfy_client.get_statistics(),
                 'ai_decisions': sum(len(r.get('ai_decisions', [])) for r in results.values()),
-                'errors': self.error_handler.get_error_count()
+                'errors': self._count_errors(results)
             },
-            'mappings': self.checkpoint_manager.get_mapping_summary()
+            'mappings': self.checkpoint_manager.get_all_id_mappings()
         }
         
         # Save report
@@ -899,6 +928,7 @@ def main():
                       help='Skip archived items')
     parser.add_argument('--after-date', type=str,
                       help='Migrate items created after this date')
+    add_invite_switch(parser)
     
     args = parser.parse_args()
     
@@ -931,7 +961,8 @@ def main():
         orchestrator.run(
             dry_run=args.dry_run,
             resume=args.resume,
-            phases=phases
+            phases=phases,
+            invite_missing_members=args.invite_missing_members
         )
         
     except KeyboardInterrupt:

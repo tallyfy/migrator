@@ -225,7 +225,7 @@
 
 Post-migration validation points:
 
-- [ ] All users successfully created/mapped
+- [ ] All users invited in Tallyfy
 - [ ] Folder structure preserved as categories
 - [ ] All projects converted to blueprints
 - [ ] Custom fields data preserved

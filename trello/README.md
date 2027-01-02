@@ -35,7 +35,7 @@ Transform your Trello Kanban boards with their visual card-based workflows into 
 - **Butler Automation** → Workflow Rules (simplified)
 - **Comments** → Task Comments with @mentions
 - **Attachments** → File Links or References
-- **Members** → Users with appropriate permissions
+- **Members** → Not created, invite them in Tallyfy
 
 ## 📋 Prerequisites
 
@@ -146,7 +146,7 @@ Every decision is made by the migrator's own rules. Where this README elsewhere 
 - Generates transformation strategy
 
 ### Phase 2: Member & Permission Migration (15-25 minutes)
-- Transforms Trello members to Tallyfy users
+- Doesn't create Tallyfy members, so invite your people there first
 - Maps board permissions to roles
 - Handles workspace guests
 - Creates appropriate groups

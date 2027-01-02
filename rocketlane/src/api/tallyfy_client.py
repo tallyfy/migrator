@@ -20,6 +20,7 @@ _sys.path.insert(
     _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))),
 )
 from shared.capture_shapes import normalize_captures
+from shared.missing_members import MissingMembers
 from shared.organization_id import require_organization_id
 from shared.tallyfy_queries import row_count
 
@@ -121,25 +122,14 @@ class TallyfyClient:
             raise
     
     def _query(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
-        """Send a query for the helpers in shared/tallyfy_queries.py."""
+        """Post to a path inside the organization, for the helpers in shared/."""
         return self._make_request('POST', path, json=body)
 
+    def missing_members(self, invite: bool, dry_run: bool) -> MissingMembers:
+        """Finds the members of a migration, and lists or invites the people who are missing."""
+        return MissingMembers(self._query, invite, dry_run)
+
     # User Management
-    def create_user(self, email: str, first_name: str, last_name: str,
-                   role: str = 'member') -> Dict[str, Any]:
-        """Create a new user"""
-        data = {
-            'email': email,
-            'firstname': first_name,
-            'lastname': last_name,
-            'role': role
-        }
-        
-        # Users are global, not org-specific
-        response = self.session.post(f"{self.base_url}/api/users", json=data)
-        response.raise_for_status()
-        return response.json()
-    
     def create_guest(self, email: str, name: str) -> Dict[str, Any]:
         """Create a guest user"""
         data = {
@@ -147,7 +137,7 @@ class TallyfyClient:
             'name': name,
             'organization_id': self.organization_id
         }
-        return self._make_request('POST', '/guests', json=data)
+        return self._make_request('POST', '/guests', json=data)['data']
     
     # Template/Checklist Management
     def create_checklist(self, name: str, description: str = '',
@@ -179,7 +169,7 @@ class TallyfyClient:
         if prerun:
             data['prerun'] = self.build_prerun_fields(prerun)
 
-        checklist = self._make_request('POST', '/checklists', json=data)
+        checklist = self._make_request('POST', '/checklists', json=data)['data']
         
         # Add steps if provided -- flatten phase groups whose tasks are
         # nested under a 'steps' key so every task reaches the API.
@@ -323,7 +313,7 @@ class TallyfyClient:
         if prerun_data:
             data['prerun'] = self._normalize_prerun(prerun_data)
         
-        return self._make_request('POST', '/runs', json=data)
+        return self._make_request('POST', '/runs', json=data)['data']
     
     def update_run_task(self, run_id: str, task_id: str,
                        data: Dict[str, Any]) -> Dict[str, Any]:

@@ -13,17 +13,6 @@ logger = logging.getLogger(__name__)
 class UserTransformer(BaseTransformer):
     """Transform Process Street users to Tallyfy format"""
     
-    # Role mapping from Process Street to Tallyfy
-    ROLE_MAPPING = {
-        'Admin': 'admin',
-        'Manager': 'admin',
-        'Member': 'member',
-        'Guest': 'light',
-        'Anonymous Guest': 'guest',
-        'Standard': 'member',
-        'ReadOnly': 'light'
-    }
-    
     def transform(self, ps_user: Dict[str, Any]) -> Dict[str, Any]:
         """
         Transform Process Street user to Tallyfy user
@@ -37,35 +26,16 @@ class UserTransformer(BaseTransformer):
         # Extract Process Street user data
         ps_id = ps_user.get('id', '')
         # The source key is `email` (OBJECT_MAPPING.md: "Email -> Email (unique
-        # identifier)"). `text` is the key Tallyfy wants on the way OUT; reading and
-        # validating it here meant every real user failed the check below with
-        # ValueError: Missing required fields.
+        # identifier)"). Somebody without one is handed on too, so that the
+        # report names them.
         email = ps_user.get('email', '')
 
-        # Validate required fields
-        is_valid, missing = self.validate_required_fields(
-            ps_user,
-            ['email']
-        )
-        
-        if not is_valid:
-            raise ValueError(f"Missing required fields for user: {missing}")
-        
-        # Check if already mapped
-        tallyfy_id = self.get_mapped_id(ps_id, 'user')
-        if not tallyfy_id:
-            tallyfy_id = self.generate_tallyfy_id('usr', ps_id)
-        
         # Build Tallyfy user object
         tallyfy_user = {
-            'id': tallyfy_id,
-            # `email`, not `text`. main.py hands this dict STRAIGHT to
-            # create_user(), which POSTs it verbatim (`json=user_data`), so a
-            # `text` key means the request carries no address at all.
             'email': email,
             'first_name': ps_user.get('firstName', ps_user.get('first_name', '')),
             'last_name': ps_user.get('lastName', ps_user.get('last_name', '')),
-            'role': self._map_role(ps_user.get('role', 'Member')),
+            'role': ps_user.get('role'),
             'is_active': ps_user.get('active', True),
             'timezone': ps_user.get('timezone', 'UTC'),
             # A second "text" key sat here and, being later in the literal, silently
@@ -92,24 +62,9 @@ class UserTransformer(BaseTransformer):
         if 'groups' in ps_user:
             tallyfy_user['group_ids'] = self._map_groups(ps_user['groups'])
         
-        # Store ID mapping
-        self.map_id(ps_id, tallyfy_id, 'user')
-        
-        logger.debug(f"Transformed user: {email} ({ps_id} -> {tallyfy_id})")
+        logger.debug(f"Transformed user: {email} ({ps_id})")
         
         return tallyfy_user
-    
-    def _map_role(self, ps_role: str) -> str:
-        """
-        Map Process Street role to Tallyfy role
-        
-        Args:
-            ps_role: Process Street role name
-            
-        Returns:
-            Tallyfy role name
-        """
-        return self.ROLE_MAPPING.get(ps_role, 'member')
     
     def _transform_preferences(self, ps_preferences: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -180,9 +135,6 @@ class UserTransformer(BaseTransformer):
         
         tallyfy_guest = {
             'id': tallyfy_id,
-            # `email`, not `text`. main.py hands this dict STRAIGHT to
-            # create_user(), which POSTs it verbatim (`json=user_data`), so a
-            # `text` key means the request carries no address at all.
             'email': email,
             'first_name': ps_guest.get('firstName', ps_guest.get('name', '').split()[0] if ps_guest.get('name') else ''),
             'last_name': ps_guest.get('lastName', ' '.join(ps_guest.get('name', '').split()[1:]) if ps_guest.get('name') else ''),

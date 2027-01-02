@@ -16,8 +16,10 @@ NC='\033[0m' # No Color
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
+source "$SCRIPT_DIR/../shared/switches.sh"
+read_switches .env "$@"
+
 # Default values
-DRY_RUN=false
 RESUME=false
 READINESS_CHECK=false
 VERBOSE=false
@@ -36,6 +38,8 @@ usage() {
     echo ""
     echo "Options:"
     echo "  --dry-run                Run migration in preview mode without making changes"
+    echo "  --invite-missing-members Invite the people who are not in Tallyfy yet."
+    echo "                           Each of them gets an email"
     echo "  --resume                 Resume interrupted migration from last checkpoint"
     echo "  --readiness-check        Verify API connectivity and configuration"
     echo "  --verbose               Enable verbose logging"
@@ -60,8 +64,7 @@ usage() {
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --dry-run)
-            DRY_RUN=true
+        --dry-run|--invite-missing-members)
             shift
             ;;
         --resume)
@@ -235,10 +238,9 @@ run_migration() {
     echo -e "${BLUE}Starting RocketLane to Tallyfy migration...${NC}"
     
     # Build command
-    CMD="python3 src/main.py"
+    CMD="python3 src/main.py $DRY_RUN_SWITCH $INVITE_SWITCH"
     
-    if [ "$DRY_RUN" = true ]; then
-        CMD="$CMD --dry-run"
+    if [ -n "$DRY_RUN_SWITCH" ]; then
         echo -e "${YELLOW}Running in DRY RUN mode - no changes will be made${NC}"
     fi
     

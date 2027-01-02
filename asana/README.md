@@ -16,7 +16,8 @@ This is open source software that we are happy to share with the community. Whil
 This production-ready migration tool helps organizations seamlessly transition from Asana to Tallyfy, transforming complex project management structures into streamlined, AI-powered workflows that save 2 hours per person every day.
 
 **Key Benefits:**
-- ✅ Complete data migration including users, projects, tasks, and custom fields
+- ✅ Complete data migration including projects, tasks, and custom fields
+- ✅ People matched to Tallyfy members by email address
 - ✅ Handles all Asana layouts (List, Board, Timeline, Calendar)
 - ✅ Checkpoint/resume capability for large migrations
 - ✅ Comprehensive validation and reporting
@@ -115,7 +116,7 @@ Run the complete migration with automatic checkpoint saves.
 The migration runs in sequential phases:
 
 1. **Discovery** - Analyzes your Asana workspace
-2. **Users** - Migrates user accounts and roles
+2. **Users** - Matches people to Tallyfy members and lists who is missing
 3. **Teams** - Creates Tallyfy groups from Asana teams
 4. **Projects** - Transforms projects into Tallyfy blueprints
 5. **Tasks** - Migrates active tasks and processes
@@ -129,6 +130,18 @@ The migration runs in sequential phases:
 
 # Run validation only
 ./migrate.sh --phases validation
+```
+
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in Asana and role for Tallyfy. Asana gives no roles, so everyone is listed as `standard`. Their tasks stay unassigned.
+
+A dry run gives you the same list, so you can invite those people before the real run.
+
+The migration can also send the invitations itself. Everyone it invites gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
 ```
 
 ## 🔄 Advanced Features
@@ -407,8 +420,7 @@ Every decision is made by the migrator's own rules. Where this README elsewhere 
 
 After migration, the tool automatically validates:
 
-- ✅ User account creation
-- ✅ Correct role assignments
+- ✅ People matched to Tallyfy members
 - ✅ Blueprint structure integrity
 - ✅ Task data preservation
 - ✅ Custom field mappings
@@ -416,7 +428,7 @@ After migration, the tool automatically validates:
 
 ### Manual Validation Checklist
 
-1. [ ] Log into Tallyfy and verify user access
+1. [ ] Invite the people under `missing_members` in the report, and verify user access
 2. [ ] Check blueprint templates appear correctly
 3. [ ] Verify custom fields in kick-off forms
 4. [ ] Test launching a process from migrated blueprint
@@ -592,6 +604,7 @@ reports/
 
 ### Report Contents
 - Migration statistics
+- People who are missing in Tallyfy, and people this run invited
 - Entity counts (source vs target)
 - Processing times per phase
 - Error logs

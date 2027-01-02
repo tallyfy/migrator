@@ -10,7 +10,7 @@ import time
 import json
 import logging
 import hashlib
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any
 from urllib.parse import urljoin
 from datetime import datetime, timedelta
 import backoff
@@ -218,35 +218,6 @@ class TallyfyClient:
         return self._make_request('PATCH', f'/api/organizations/{self.organization_id}', json=data)
     
     # User Methods
-    def create_user(self, user_data: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Create a new user in the organization
-        
-        Args:
-            user_data: User information including email, first_name, last_name, role
-            
-        Returns:
-            Created user object
-        """
-        # Generate Tallyfy user ID if not provided
-        if 'id' not in user_data:
-            user_data['id'] = self._generate_hash_id('usr')
-        
-        # Set default role if not specified
-        if 'role' not in user_data:
-            user_data['role'] = 'member'
-        
-        # Add organization context
-        user_data['organization_id'] = self.organization_id
-        
-        result = self._make_request('POST', '/users', json=user_data)
-        
-        self.stats['data_imported'].setdefault('users', 0)
-        self.stats['data_imported']['users'] += 1
-        
-        logger.info(f"Created user: {user_data.get('email', user_data.get('first_name', 'Unknown'))}")
-        return result
-    
     def get_user(self, user_id: str) -> Dict[str, Any]:
         """Get user by ID"""
         return self._make_request('GET', f'/users/{user_id}')
@@ -698,40 +669,6 @@ class TallyfyClient:
         
         logger.info(f"Created webhook: {webhook_data.get('text', 'Unknown')}")
         return result
-    
-    # Batch Operations
-    def batch_create_users(self, users: List[Dict[str, Any]]) -> Tuple[List[Dict], List[Dict]]:
-        """
-        Create multiple users in batch
-        
-        Args:
-            users: List of user data
-            
-        Returns:
-            Tuple of (successful_users, failed_users)
-        """
-        successful = []
-        failed = []
-        
-        for user_data in users:
-            try:
-                # Check if user already exists
-                existing = self.find_user_by_email(user_data.get('email'))
-                if existing:
-                    logger.info(f"User already exists: {user_data.get('email')}")
-                    successful.append(existing)
-                else:
-                    created = self.create_user(user_data)
-                    successful.append(created)
-                
-            except Exception as e:
-                logger.error(f"Failed to create user {user_data.get('text', 'Unknown')}: {e}")
-                failed.append({'user': user_data, 'error': str(e)})
-            
-            # Rate limiting between requests
-            time.sleep(0.1)
-        
-        return successful, failed
     
     # Validation Methods
     def validate_import(self, entity_type: str, entity_id: str) -> bool:

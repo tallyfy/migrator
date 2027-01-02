@@ -146,7 +146,7 @@ Every decision is made by the migrator's own rules. Where this README elsewhere 
 - Generates transformation plan
 
 ### Phase 2: User & Permission Migration (20-40 minutes)
-- Transforms Wrike users to Tallyfy members
+- Doesn't create Tallyfy members, so invite your people there first
 - Maps enterprise roles to permissions
 - Handles external collaborators
 - Creates groups from space membership

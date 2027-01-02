@@ -24,7 +24,7 @@ echo -e "${GREEN}========================================${NC}"
 echo ""
 
 # Check Python version
-PYTHON_VERSION=$(python3 --version 2>&1 | grep -Po '(?<=Python )[0-9]+\.[0-9]+')
+PYTHON_VERSION=$(python3 --version 2>&1 | cut -d' ' -f2)
 REQUIRED_VERSION="3.9"
 
 if [ "$(printf '%s\n' "$REQUIRED_VERSION" "$PYTHON_VERSION" | sort -V | head -n1)" != "$REQUIRED_VERSION" ]; then
@@ -49,6 +49,9 @@ if [ ! -f .env ]; then
         exit 1
     fi
 fi
+
+source "$SCRIPT_DIR/../shared/switches.sh"
+read_switches .env "$@"
 
 # Load environment variables
 export $(cat .env | grep -v '^#' | xargs)
@@ -98,7 +101,6 @@ if [ ! -f "$CONFIG_FILE" ]; then
 fi
 
 # Parse command line arguments
-DRY_RUN=""
 RESUME=""
 VALIDATE_ONLY=""
 PHASE=""
@@ -109,9 +111,7 @@ READINESS_CHECK=""
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --dry-run)
-            DRY_RUN="--dry-run"
-            echo -e "${YELLOW}Running in DRY RUN mode - no data will be migrated${NC}"
+        --dry-run|--invite-missing-members)
             shift
             ;;
         --resume)
@@ -154,6 +154,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [ -n "$DRY_RUN_SWITCH" ]; then
+    echo -e "${YELLOW}Running in DRY RUN mode - no data will be migrated${NC}"
+elif [ -n "$INVITE_SWITCH" ]; then
+    echo -e "${YELLOW}Inviting the people who are not in Tallyfy yet. Each of them gets an email${NC}"
+fi
+
 # Show help if requested
 if [ "$HELP" = "true" ]; then
     echo "Usage: ./migrate.sh [OPTIONS]"
@@ -165,6 +171,9 @@ if [ "$HELP" = "true" ]; then
     echo "  --phase PHASE      Run specific phase (discovery, users, workflows, etc.)"
     echo "  --workflow-id ID   Migrate specific workflow only"
     echo "  --report-only      Generate migration report without migrating"
+    echo "  --invite-missing-members"
+    echo "                     Invite the people who are not in Tallyfy yet."
+    echo "                     Each of them gets an email"
     echo "  --readiness-check  Check if ready for migration"
     echo "  --help             Show this help message"
     echo ""
@@ -197,7 +206,7 @@ if [ "$READINESS_CHECK" = "--readiness-check" ]; then
 fi
 
 # Warning for production migration
-if [ -z "$DRY_RUN" ] && [ -z "$REPORT_ONLY" ] && [ -z "$VALIDATE_ONLY" ]; then
+if [ -z "$DRY_RUN_SWITCH" ] && [ -z "$REPORT_ONLY" ] && [ -z "$VALIDATE_ONLY" ]; then
     echo -e "${YELLOW}╔══════════════════════════════════════════════════════╗${NC}"
     echo -e "${YELLOW}║                    ⚠️  WARNING ⚠️                      ║${NC}"
     echo -e "${YELLOW}║                                                      ║${NC}"
@@ -205,7 +214,7 @@ if [ -z "$DRY_RUN" ] && [ -z "$REPORT_ONLY" ] && [ -z "$VALIDATE_ONLY" ]; then
     echo -e "${YELLOW}║  will transfer data from Process Street to Tallyfy. ║${NC}"
     echo -e "${YELLOW}║                                                      ║${NC}"
     echo -e "${YELLOW}║  This action will:                                  ║${NC}"
-    echo -e "${YELLOW}║  • Create users in Tallyfy                          ║${NC}"
+    echo -e "${YELLOW}║  • List the people who are not in Tallyfy yet       ║${NC}"
     echo -e "${YELLOW}║  • Convert workflows to checklists                  ║${NC}"
     echo -e "${YELLOW}║  • Migrate active processes                         ║${NC}"
     echo -e "${YELLOW}║  • Transfer form data and comments                  ║${NC}"
@@ -222,7 +231,7 @@ if [ -z "$DRY_RUN" ] && [ -z "$REPORT_ONLY" ] && [ -z "$VALIDATE_ONLY" ]; then
 fi
 
 # Build command
-CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN $RESUME $VALIDATE_ONLY $PHASE $WORKFLOW_ID $REPORT_ONLY"
+CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN_SWITCH $RESUME $VALIDATE_ONLY $PHASE $WORKFLOW_ID $REPORT_ONLY $INVITE_SWITCH"
 
 # Show command being run
 echo ""
@@ -247,7 +256,7 @@ if [ $EXIT_CODE -eq 0 ]; then
     echo "  • Logs: logs/"
     echo "  • ID Mappings: data/mappings.db"
     
-    if [ -z "$DRY_RUN" ]; then
+    if [ -z "$DRY_RUN_SWITCH" ]; then
         echo ""
         echo -e "${YELLOW}Next steps:${NC}"
         echo "1. Verify migrated data in Tallyfy"

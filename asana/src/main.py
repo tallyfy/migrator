@@ -23,6 +23,7 @@ from utils.progress_tracker import ProgressTracker
 from utils.validator import MigrationValidator
 from utils.logger_config import setup_logger
 from utils.checkpoint import CheckpointManager
+from shared.missing_members import add_invite_switch
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,8 @@ class AsanaMigrationOrchestrator:
     def run(self, phases: Optional[List[str]] = None,
            dry_run: bool = False,
            resume: bool = False,
-           report_only: bool = False) -> Dict[str, Any]:
+           report_only: bool = False,
+           invite_missing_members: bool = False) -> Dict[str, Any]:
         """Execute the migration.
         
         Args:
@@ -81,16 +83,23 @@ class AsanaMigrationOrchestrator:
             dry_run: Preview without making changes
             resume: Resume from last checkpoint
             report_only: Generate report without migration
+            invite_missing_members: Invite the people who are not in Tallyfy yet
             
         Returns:
             Migration results
         """
+        dry_run = dry_run or report_only
+        self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
+
         try:
             # Initialize migration
             if resume:
                 run_id = self.checkpoint_manager.get_latest_incomplete_run(self.workspace_gid)
                 if run_id:
                     phases, checkpoint_data = self.checkpoint_manager.resume_migration(run_id)
+                    # Somebody who was missing may be a member by now.
+                    if 'users' not in phases:
+                        phases.insert(0, 'users')
                     logger.info(f"Resuming migration {run_id}")
                 else:
                     logger.info("No incomplete migration found, starting fresh")
@@ -390,10 +399,10 @@ class AsanaMigrationOrchestrator:
         return discovery
     
     def migrate_users(self, dry_run: bool = False) -> Dict[str, Any]:
-        """Migrate users from Asana to Tallyfy.
+        """Match the users of Asana to the members of Tallyfy.
         
         Args:
-            dry_run: Preview without creating users
+            dry_run: Preview without saving anything
             
         Returns:
             Migration results
@@ -425,31 +434,24 @@ class AsanaMigrationOrchestrator:
                     self.progress_tracker.update_phase('Users', 1)
                     continue
                 
-                # Validate user
-                if not self.validator.validate_user(user):
-                    results['failed'] += 1
-                    results['errors'].append(f"Invalid user: {user.get('name')}")
-                    continue
-                
                 # Transform user
                 tallyfy_member = self.user_transformer.transform_user(user)
                 
+                member_id = self.missing_members.member_id(
+                    email=tallyfy_member["text"],
+                    first_name=tallyfy_member['first_name'],
+                    last_name=tallyfy_member['last_name'],
+                    role=tallyfy_member['role']
+                )
+                if not member_id:
+                    self.progress_tracker.update_phase('Users', 1)
+                    continue
+                
                 if not dry_run:
-                    # Use the member who is already in Tallyfy, or create one
-                    member = (
-                        self.tallyfy_client.get_member_by_email(tallyfy_member["text"])
-                        or self.tallyfy_client.create_member(
-                            email=tallyfy_member["text"],
-                            first_name=tallyfy_member['first_name'],
-                            last_name=tallyfy_member['last_name'],
-                            role=tallyfy_member['role']
-                        )
-                    )
-                    
                     # Save mapping
                     self.id_mapper.add_user_mapping(
                         asana_gid=user['gid'],
-                        tallyfy_id=member.get('id'),
+                        tallyfy_id=member_id,
                         email=tallyfy_member["text"],
                         name=user.get('name'),
                         role=tallyfy_member['role']
@@ -718,6 +720,7 @@ class AsanaMigrationOrchestrator:
             'generated_at': datetime.now().isoformat(),
             'workspace_gid': self.workspace_gid,
             'results': results,
+            **self.missing_members.report(),
             'validation': self.validator.generate_validation_report(),
             'statistics': self.checkpoint_manager.get_run_statistics(),
             'mappings': self.id_mapper.get_statistics()
@@ -763,6 +766,7 @@ def main():
     parser.add_argument('--dry-run', action='store_true', help='Preview without making changes')
     parser.add_argument('--resume', action='store_true', help='Resume from last checkpoint')
     parser.add_argument('--report-only', action='store_true', help='Generate report without migration')
+    add_invite_switch(parser)
     parser.add_argument('--readiness-check', action='store_true', help='Run readiness check')
     parser.add_argument('--log-level', default='INFO', help='Logging level',
                        choices=['DEBUG', 'INFO', 'WARNING', 'ERROR'])
@@ -806,7 +810,8 @@ def main():
             phases=args.phases,
             dry_run=args.dry_run,
             resume=args.resume,
-            report_only=args.report_only
+            report_only=args.report_only,
+            invite_missing_members=args.invite_missing_members
         )
         
         print("\n✅ Migration completed successfully!")

@@ -35,7 +35,7 @@ Transform your Basecamp project-centric collaboration platform with its communic
 - **Campfires** → Comment threads (historical)
 - **Schedules** → Task deadlines and milestones
 - **Questionnaires** → Recurring process templates
-- **People** → Users with appropriate roles
+- **People** → Not created, invite them in Tallyfy
 
 ## 📋 Prerequisites
 
@@ -149,7 +149,7 @@ Every decision is made by the migrator's own rules. Where this README elsewhere 
 - Generates transformation strategy
 
 ### Phase 2: People & Permission Migration (20-30 minutes)
-- Transforms Basecamp people to Tallyfy users
+- Doesn't create Tallyfy members, so invite your people there first
 - Maps project permissions to roles
 - Handles client users appropriately
 - Creates groups from companies

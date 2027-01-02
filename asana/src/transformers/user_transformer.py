@@ -9,14 +9,6 @@ logger = logging.getLogger(__name__)
 class UserTransformer:
     """Transform Asana users to Tallyfy members."""
     
-    # Asana workspace membership to Tallyfy role mapping
-    ROLE_MAP = {
-        'admin': 'admin',           # Workspace admin -> Admin
-        'member': 'member',          # Regular member -> Standard
-        'guest': 'light',           # Guest -> Light member
-        'limited_access': 'light',  # Limited access -> Light member
-    }
-    
     def transform_user(self, asana_user: Dict[str, Any],
                       workspace_membership: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Transform Asana user to Tallyfy member.
@@ -35,13 +27,13 @@ class UserTransformer:
         last_name = name_parts[1] if len(name_parts) > 1 else ''
         
         # Determine role based on workspace membership
-        role = 'member'  # Default to standard member
+        role = 'member'
         if workspace_membership:
             asana_role = workspace_membership.get('user_task_list', {}).get('is_admin')
             if asana_role:
                 role = 'admin'
             elif workspace_membership.get('is_guest'):
-                role = 'light'
+                role = 'guest'
         
         tallyfy_member = {
             # Asana returns the address under `email` (opt_fields in

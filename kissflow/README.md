@@ -91,11 +91,23 @@ TALLYFY_ORGANIZATION_ID=org_xxxxx
 ./migrate.sh --resume
 ```
 
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in Kissflow and role for Tallyfy. Only an administrator of the whole Kissflow account gets the role `admin`. Their tasks stay unassigned.
+
+A dry run gives you the same list, so you can invite those people before the real run.
+
+The migration can also send the invitations itself. Everyone it invites gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
+```
+
 ## 🏗️ Architecture
 
 ### Migration Phases
 1. **Discovery**: Analyze Kissflow environment
-2. **Users & Groups**: Migrate users and permissions
+2. **Users & Groups**: Match people to Tallyfy members and list who is missing
 3. **Datasets**: Transform master data to reference data
 4. **Templates**: Convert Processes, Boards, Apps to Blueprints
 5. **Instances**: Migrate running instances
@@ -195,6 +207,7 @@ BACKUP_DIR=./backups       # Checkpoint backup location
 ```bash
 --dry-run         # Preview without changes
 --report-only     # Generate analysis report
+--invite-missing-members  # Invite the missing people, each gets an email
 --limit N         # Limit instances to migrate
 --resume          # Resume from checkpoint
 --verbose         # Detailed logging
@@ -493,7 +506,7 @@ class FieldTransformer:
 4. **Error Report** - Failed items and reasons
 
 ### Validation Checks
-- User account creation
+- People matched to Tallyfy members
 - Template structure preservation
 - Instance data integrity
 - Permission mappings

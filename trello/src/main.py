@@ -242,7 +242,6 @@ class TrelloMigrationOrchestrator:
         logger.info(f"Starting Migration Phase (Dry Run: {dry_run})...")
         
         migration_data = {
-            'created_users': [],
             'created_templates': [],
             'created_instances': [],
             'errors': []
@@ -252,17 +251,6 @@ class TrelloMigrationOrchestrator:
             logger.info("DRY RUN - No actual data will be created")
             migration_data['dry_run'] = True
             return migration_data
-        
-        # Migrate users
-        for user in transformation_data.get('users', []):
-            try:
-                # Create user in Tallyfy
-                # result = self.tallyfy_client.create_user(user)
-                # migration_data['created_users'].append(result)
-                pass
-            except Exception as e:
-                logger.error(f"Failed to migrate user: {e}")
-                migration_data['errors'].append({'type': 'user', 'error': str(e)})
         
         # Migrate templates
         for template in transformation_data.get('templates', []):

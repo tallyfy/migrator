@@ -363,7 +363,6 @@ class ClickUpMigrationOrchestrator:
         logger.info(f"Starting Migration Phase (Dry Run: {dry_run})...")
         
         migration_data = {
-            'created_users': [],
             'created_templates': [],
             'created_instances': [],
             'errors': []
@@ -378,17 +377,6 @@ class ClickUpMigrationOrchestrator:
                 'instances': len(transformation_data.get('instances', []))
             }
             return migration_data
-        
-        # Migrate users
-        for user in transformation_data.get('users', []):
-            try:
-                # Create user in Tallyfy
-                # result = self.tallyfy_client.create_user(user)
-                # migration_data['created_users'].append(result)
-                logger.debug(f"Would create user: {user.get('email')}")
-            except Exception as e:
-                logger.error(f"Failed to migrate user: {e}")
-                migration_data['errors'].append({'type': 'user', 'error': str(e)})
         
         # Migrate templates
         for template in transformation_data.get('templates', []):
@@ -411,7 +399,6 @@ class ClickUpMigrationOrchestrator:
             'validated': True,
             'issues': [],
             'statistics': {
-                'users_created': len(migration_data.get('created_users', [])),
                 'templates_created': len(migration_data.get('created_templates', [])),
                 'instances_created': len(migration_data.get('created_instances', [])),
                 'errors_encountered': len(migration_data.get('errors', []))

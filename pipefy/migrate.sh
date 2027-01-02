@@ -30,6 +30,9 @@ if [ ! -f .env ]; then
     exit 1
 fi
 
+source "$SCRIPT_DIR/../shared/switches.sh"
+read_switches .env "$@"
+
 # Load environment variables
 export $(cat .env | grep -v '^#' | xargs)
 
@@ -61,7 +64,7 @@ else
 fi
 
 # Check Python version
-PYTHON_VERSION=$(python3 --version 2>&1 | grep -Po '(?<=Python )[\d.]+')
+PYTHON_VERSION=$(python3 --version 2>&1 | cut -d' ' -f2)
 REQUIRED_VERSION="3.9"
 
 if [ "$(printf '%s\n' "$REQUIRED_VERSION" "$PYTHON_VERSION" | sort -V | head -n1)" != "$REQUIRED_VERSION" ]; then
@@ -96,7 +99,6 @@ if [ ! -f "$CONFIG_FILE" ]; then
 fi
 
 # Parse command line arguments
-DRY_RUN=""
 PIPE_ID=""
 SKIP_TABLES=""
 REPORT_ONLY=""
@@ -104,9 +106,7 @@ HELP=""
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --dry-run)
-            DRY_RUN="--dry-run"
-            echo -e "${YELLOW}Running in DRY RUN mode - no data will be migrated${NC}"
+        --dry-run|--invite-missing-members)
             shift
             ;;
         --pipe-id)
@@ -134,6 +134,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [ -n "$DRY_RUN_SWITCH" ]; then
+    echo -e "${YELLOW}Running in DRY RUN mode - no data will be migrated${NC}"
+elif [ -n "$INVITE_SWITCH" ]; then
+    echo -e "${YELLOW}Inviting the people who are not in Tallyfy yet. Each of them gets an email${NC}"
+fi
+
 # Show help if requested
 if [ "$HELP" = "true" ]; then
     echo "Usage: ./migrate.sh [OPTIONS]"
@@ -143,6 +149,9 @@ if [ "$HELP" = "true" ]; then
     echo "  --pipe-id ID     Migrate specific pipe only"
     echo "  --skip-tables    Skip database table migration"
     echo "  --report-only    Generate migration report only"
+    echo "  --invite-missing-members"
+    echo "                   Invite the people who are not in Tallyfy yet."
+    echo "                   Each of them gets an email"
     echo "  --help           Show this help message"
     echo ""
     echo "Environment:"
@@ -170,7 +179,7 @@ echo -e "${YELLOW}╚═══════════════════�
 echo ""
 
 # Confirmation
-if [ -z "$DRY_RUN" ] && [ -z "$REPORT_ONLY" ]; then
+if [ -z "$DRY_RUN_SWITCH" ] && [ -z "$REPORT_ONLY" ]; then
     read -p "Do you want to proceed with the migration? (y/n) " -n 1 -r
     echo
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
@@ -187,7 +196,7 @@ echo "Timestamp: $(date)"
 echo ""
 
 # Build command
-CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN $PIPE_ID $SKIP_TABLES $REPORT_ONLY"
+CMD="python src/main.py --config $CONFIG_FILE $DRY_RUN_SWITCH $PIPE_ID $SKIP_TABLES $REPORT_ONLY $INVITE_SWITCH"
 
 # Execute
 $CMD
@@ -202,7 +211,7 @@ if [ $? -eq 0 ]; then
     echo "Reports available in: reports/"
     echo "Logs available in: logs/"
     
-    if [ -z "$DRY_RUN" ]; then
+    if [ -z "$DRY_RUN_SWITCH" ]; then
         echo ""
         echo -e "${YELLOW}Next steps:${NC}"
         echo "1. Verify migrated data in Tallyfy"

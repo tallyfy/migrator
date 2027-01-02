@@ -34,7 +34,7 @@ Transform your SurveyMonkey surveys with their multi-page structures, question l
 - **Custom Variables** -> Process Metadata
 - **File Uploads** -> Attachments or External Links
 - **Collectors** -> Metadata (reconfiguration needed)
-- **Team Members** -> Tallyfy Users
+- **Team Members** -> Matched to Tallyfy members by email address
 
 ## Prerequisites
 
@@ -130,6 +130,22 @@ Executes complete migration with progress tracking.
 ```
 Continues from last checkpoint if migration was interrupted.
 
+### People who are not in Tallyfy yet
+
+The migration looks up each person in Tallyfy by email address. It doesn't create members. The report lists everyone who is missing under `missing_members`, with address, role in SurveyMonkey and role for Tallyfy. Only an administrator of the whole SurveyMonkey account gets the role `admin`. Their tasks stay unassigned.
+
+SurveyMonkey gives address and role only one person at a time, so the migration sends one request for each person in your team. SurveyMonkey allows a draft or private app 500 requests a day. Ask for a higher limit if your team is that large. When SurveyMonkey refuses the details of somebody, the report lists this person with the username and says so.
+
+A dry run gives you the same list, so you can invite those people before the real run.
+
+The migration can also send the invitations itself. Everyone it invites gets an email:
+
+```bash
+./migrate.sh --invite-missing-members
+```
+
+Tallyfy needs a first and a last name for an invitation, and SurveyMonkey gives only a username. Somebody whose username is a single word can't be invited this way. The report lists this person with the reason.
+
 ## AI-Powered Features
 
 This migrator uses AI as a critical component for intelligent survey transformation:
@@ -200,9 +216,9 @@ This migrator uses AI as a critical component for intelligent survey transformat
 - Generates transformation plan
 
 ### Phase 2: User Migration (5-15 minutes)
-- Maps SurveyMonkey team/group members to Tallyfy users
-- Creates guest users from respondent emails
-- Preserves role assignments (admin, power, full, viewer)
+- Matches SurveyMonkey team/group members to Tallyfy members by email address
+- Creates guest users from respondent emails, once Tallyfy has a template of that survey
+- Lists the team members who are missing, with their roles
 
 ### Phase 3: Survey Structure Transformation (30-60 minutes)
 - **Critical AI Decision**: Split or keep whole
