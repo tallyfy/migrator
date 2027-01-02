@@ -104,7 +104,7 @@ class FieldTransformer:
         # Build base field
         tallyfy_field = {
             'type': tallyfy_type,
-            'label': self._clean_heading(question.get('headings', [{}])[0].get('heading', 'Untitled Question')),
+            'label': self.clean_heading(question.get('headings', [{}])[0].get('heading', 'Untitled Question')),
             'name': f"field_{question.get('id', '')}",
             # `or {}`, not a default. SurveyMonkey sends "required": null for an
             # optional question, and a default only applies when the key is
@@ -183,7 +183,7 @@ class FieldTransformer:
 
         return tallyfy_field
 
-    def _clean_heading(self, heading: str) -> str:
+    def clean_heading(self, heading: str) -> str:
         """Clean HTML from question heading"""
         if not heading:
             return 'Untitled Question'

@@ -6,7 +6,7 @@ Transforms SurveyMonkey survey responses to Tallyfy processes
 import logging
 import os
 import sys
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Callable, List, Optional
 from datetime import datetime
 import json
 
@@ -28,12 +28,17 @@ else:
 logger = logging.getLogger(__name__)
 
 
+# The families of questions whose field in Tallyfy has choices
+CHOICES = ('single_choice', 'multiple_choice', 'dropdown', 'image_choice')
+
+
 class InstanceTransformer:
     """Transform SurveyMonkey responses to Tallyfy processes"""
 
-    def __init__(self, ai_client: Optional[Any] = None):
-        """Initialize instance transformer"""
+    def __init__(self, ai_client: Optional[Any] = None, label_of: Callable[[str], str] = str):
+        """Initialize instance transformer. `label_of` gives the label that a heading has in Tallyfy."""
         self.ai_client = ai_client
+        self.label_of = label_of
         logger.info("SurveyMonkey instance transformer initialized")
 
     def transform(self, response: Dict[str, Any], blueprint_id: str,
@@ -58,11 +63,11 @@ class InstanceTransformer:
             for page in survey_structure.get('pages', []):
                 for question in page.get('questions', []):
                     q_id = question.get('id')
-                    heading = question.get('headings', [{}])[0].get('heading', '')
+                    heading = self.label_of(question.get('headings', [{}])[0].get('heading', ''))
                     question_map[q_id] = {
                         'heading': heading,
                         'family': question.get('family', ''),
-                        'subtype': question.get('subtype', '')
+                        'names': self._names(question.get('answers') or {})
                     }
 
         # Extract answers from response pages.
@@ -75,12 +80,17 @@ class InstanceTransformer:
         # (the previous behaviour) meant the API discarded every value.
         raw_values: Dict[str, Any] = {}
         unnamed: List[str] = []
+        unplaced: List[str] = []
         for page in response.get('pages', []):
             for question in page.get('questions', []):
                 question_id = question.get('id', '')
                 definition = question_map.get(question_id, {})
 
                 answers = question.get('answers', [])
+                if definition.get('family') in CHOICES:
+                    # What somebody wrote as "Other" or as a comment. The field only takes its own choices.
+                    unplaced += [f"{definition['heading']}: {answer['text']}" for answer in answers
+                                 if answer.get('other_id') and answer.get('text')]
                 value = self._extract_answer_value(answers, definition)
                 if value is None:
                     continue
@@ -125,6 +135,7 @@ class InstanceTransformer:
             'checklist_id': blueprint_id,
             'name': f"Response from {respondent['name']} - {response_id[:8]}",
             'prerun': prerun_data,
+            'unplaced': unplaced,
             'metadata': {
                 'source': 'surveymonkey',
                 'surveymonkey_response_id': response_id,
@@ -147,137 +158,50 @@ class InstanceTransformer:
 
         return process
 
+    @staticmethod
+    def _names(parts: Dict[str, Any]) -> Dict[str, str]:
+        """The text of each choice, column and row of a question by its id, because an answer only has the ids.
+        A row without others beside it needs no name."""
+        rows, columns = parts.get('rows') or [], parts.get('cols') or []
+        named = [*(parts.get('choices') or []), *columns, *(rows if len(rows) > 1 else [])]
+        for column in columns:
+            named += column.get('choices') or []
+        other = parts.get('other') or {}
+        if isinstance(other, list):  # As in the field transformer
+            other = other[0]
+        if other.get('is_answer_choice'):
+            named.append({'text': 'Other', **other})
+        return {
+            str(part.get('id')): str(part.get('text') or part.get('type') or part.get('weight') or part.get('id'))
+            for part in named
+        }
+
     def _extract_answer_value(self, answers: List[Dict[str, Any]],
-                             question_info: Dict[str, Any]) -> Optional[str]:
-        """Extract answer value from SurveyMonkey response answers
-
-        SurveyMonkey answer structure varies by question type:
-        - Single choice: [{"choice_id": "xxx", "text": "Option A"}]
-        - Multiple choice: [{"choice_id": "xxx"}, {"choice_id": "yyy"}]
-        - Open ended: [{"text": "user input"}]
-        - Matrix: [{"row_id": "xxx", "choice_id": "yyy"}]
-        - Ranking: [{"choice_id": "xxx", "rank": 1}]
-        - Demographic: [{"row_id": "xxx", "text": "value"}]
-        - File upload: [{"download_url": "https://..."}]
+                             question_info: Dict[str, Any]) -> Any:
         """
-        if not answers:
-            return None
+        The value for the field of a question, from what SurveyMonkey answers:
+        - choices: {"choice_id"}, and {"other_id", "text"} for "Other" or a comment
+        - a matrix, also to rank its rows: {"row_id", "choice_id"}, with a "col_id" in a menu
+        - a text, a number, a date or a slider: {"text"}, with a "row_id" when there are several boxes
+        - a file: {"download_url"}
+        """
+        names = question_info.get('names', {})
+        if question_info.get('family') in CHOICES:
+            # A comment beside the choices has no name
+            picked = [names.get(str(answer['other_id'])) if answer.get('other_id')
+                      else str(answer.get('choice_id') or answer.get('text') or json.dumps(answer)) for answer in answers]
+            return [choice for choice in picked if choice] or None
 
-        family = question_info.get('family', '')
+        if question_info.get('family') == 'file_upload':
+            return [answer['download_url'] for answer in answers if answer.get('download_url')] or None
 
-        # Single text answer
-        if len(answers) == 1 and 'text' in answers[0] and not answers[0].get('choice_id') and not answers[0].get('row_id'):
-            return answers[0]['text']
-
-        # Single choice
-        if family in ['single_choice', 'dropdown']:
-            for answer in answers:
-                if answer.get('text'):
-                    return answer['text']
-                elif answer.get('choice_id'):
-                    return str(answer['choice_id'])
-            return None
-
-        # Multiple choice
-        if family == 'multiple_choice':
-            selected = []
-            for answer in answers:
-                if answer.get('text'):
-                    selected.append(answer['text'])
-                elif answer.get('choice_id'):
-                    selected.append(str(answer['choice_id']))
-            return ', '.join(selected) if selected else None
-
-        # Open ended (single or multi-line)
-        if family == 'open_ended':
-            texts = [a.get('text', '') for a in answers if a.get('text')]
-            return '\n'.join(texts) if texts else None
-
-        # Matrix / rating
-        if family == 'matrix':
-            rows = []
-            for answer in answers:
-                row_id = answer.get('row_id', '')
-                choice_text = answer.get('text', answer.get('choice_id', ''))
-                rows.append(f"Row {row_id}: {choice_text}")
-            return '\n'.join(rows) if rows else None
-
-        # Ranking
-        if family == 'ranking':
-            ranked = sorted(answers, key=lambda a: a.get('rank', 0))
-            items = []
-            for answer in ranked:
-                rank = answer.get('rank', '?')
-                text = answer.get('text', answer.get('choice_id', ''))
-                items.append(f"{rank}. {text}")
-            return '\n'.join(items) if items else None
-
-        # Demographic
-        if family == 'demographic':
-            parts = []
-            for answer in answers:
-                row_id = answer.get('row_id', '')
-                text = answer.get('text', '')
-                if text:
-                    parts.append(f"{row_id}: {text}")
-            return '\n'.join(parts) if parts else None
-
-        # DateTime
-        if family == 'datetime':
-            for answer in answers:
-                for key in ['text', 'date', 'value']:
-                    if answer.get(key):
-                        return answer[key]
-            # Try constructing from row-based answers (month, day, year)
-            parts = {}
-            for answer in answers:
-                row_id = answer.get('row_id', '')
-                text = answer.get('text', '')
-                parts[row_id] = text
-            if parts:
-                return json.dumps(parts)
-            return None
-
-        # File upload
-        if family == 'file_upload':
-            urls = []
-            for answer in answers:
-                if answer.get('download_url'):
-                    urls.append(answer['download_url'])
-            return json.dumps({'urls': urls}) if urls else None
-
-        # Slider / star rating
-        if family == 'slider':
-            for answer in answers:
-                if answer.get('text'):
-                    return answer['text']
-                elif 'weight' in answer:
-                    return str(answer['weight'])
-            return None
-
-        # Image choice
-        if family == 'image_choice':
-            selected = []
-            for answer in answers:
-                if answer.get('text'):
-                    selected.append(answer['text'])
-                elif answer.get('choice_id'):
-                    selected.append(str(answer['choice_id']))
-            return ', '.join(selected) if selected else None
-
-        # Fallback: try to extract any text values
-        texts = []
+        lines = []
         for answer in answers:
-            for key in ['text', 'value', 'choice_id']:
-                if answer.get(key):
-                    texts.append(str(answer[key]))
-                    break
-
-        if texts:
-            return ', '.join(texts)
-
-        # Last resort: serialize the entire answer
-        return json.dumps(answers) if answers else None
+            place = [names[str(answer[key])] for key in ('row_id', 'col_id') if str(answer.get(key)) in names]
+            value = answer['text'] if 'text' in answer else names.get(str(answer.get('choice_id'))) or json.dumps(answer)
+            if value:
+                lines.append(f"{', '.join(place)}: {value}" if place else str(value))
+        return '\n'.join(lines) or None
 
     def _get_respondent_info(self, response: Dict[str, Any]) -> Dict[str, Any]:
         """Extract respondent information"""
@@ -311,22 +235,6 @@ class InstanceTransformer:
                 respondent['name'] = f"{resp_meta.get('first_name', '')} {resp_meta.get('last_name', '')}".strip()
 
         return respondent
-
-    def transform_batch(self, responses: List[Dict[str, Any]], blueprint_id: str,
-                       survey_structure: Optional[Dict[str, Any]] = None,
-                       kickoff_fields: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
-        """Transform multiple responses"""
-        processes = []
-
-        for response in responses:
-            try:
-                process = self.transform(response, blueprint_id, survey_structure, kickoff_fields)
-                processes.append(process)
-            except Exception as e:
-                logger.error(f"Failed to transform response {response.get('id')}: {e}")
-
-        logger.info(f"Transformed {len(processes)} responses to processes")
-        return processes
 
     def analyze_response_patterns(self, responses: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Analyze response patterns for insights"""

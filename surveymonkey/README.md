@@ -13,7 +13,7 @@ This is open source software that we are happy to share with the community. Whil
 
 ## Overview
 
-Transform your SurveyMonkey surveys with their multi-page structures, question logic, and rich question types into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether surveys should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions, page logic, piping, collectors, and responses.
+Transform your SurveyMonkey surveys with their multi-page structures, question logic, and rich question types into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether surveys should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions and responses.
 
 ### Key Benefits
 - AI-powered survey complexity analysis and intelligent splitting
@@ -21,8 +21,7 @@ Transform your SurveyMonkey surveys with their multi-page structures, question l
 - SurveyMonkey page structure preserved as workflow steps
 - Complete question type mapping with validation preservation
 - Page logic and skip patterns transformed to conditional rules
-- Response data migration with full fidelity
-- Custom variable and piping support
+- Each response to a short survey becomes a process, with its answers in the kick-off form
 - Checkpoint/resume for large survey libraries
 
 ### What Gets Migrated
@@ -30,10 +29,8 @@ Transform your SurveyMonkey surveys with their multi-page structures, question l
 - **Questions** -> Tallyfy fields with appropriate field types
 - **Pages** -> Workflow steps with logical grouping
 - **Page Logic** -> Conditional Rules and Branching
-- **Responses** -> Process Instances with Data
-- **Custom Variables** -> Process Metadata
-- **File Uploads** -> Attachments or External Links
-- **Collectors** -> Metadata (reconfiguration needed)
+- **Responses** -> Processes, with the answers in the kick-off form
+- **File Uploads** -> The address of the file at SurveyMonkey
 - **Team Members** -> Matched to Tallyfy members by email address
 
 ## Prerequisites
@@ -86,7 +83,7 @@ TALLYFY_ORG_ID=your_organization_id
 
 # Migration Options
 MIGRATE_RESPONSES=true
-MAX_RESPONSES_PER_SURVEY=50
+# MAX_RESPONSES_PER_SURVEY=50  # Without it, a run takes all of them, up to 10,000 of a survey
 ```
 
 ### Required AI Configuration (Essential for Survey Splitting)
@@ -150,6 +147,26 @@ Tallyfy needs a first and a last name for an invitation, and SurveyMonkey gives 
 
 Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are a text between two questions, and the title of a page that doesn't become a step. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
+### Which responses come along?
+
+A run takes all responses of a survey, up to 10,000. To take fewer, set `MAX_RESPONSES_PER_SURVEY`. The report then says under `errors` how many responses of a survey are left. The last line of the output has the number for all surveys.
+
+The process has the answers. Custom variables, the data of the contact and the time of the response don't come along yet ([#30](https://github.com/tallyfy/migrator/issues/30)).
+
+A long survey becomes a template with several steps. The answers can't go into these steps yet ([#30](https://github.com/tallyfy/migrator/issues/30)). So no response of that survey becomes a process, and the report says so.
+
+### An answer that Tallyfy has no place for
+
+A field in Tallyfy only takes its own choices. When somebody wrote a comment on a question or something under "Other", the process starts without that text. The report has it under `errors`, with the id of the response and the title of the question.
+
+Somebody can also have picked a choice that the question doesn't have any more. That response doesn't become a process, and the report names the choice.
+
+### Two questions with the same title
+
+An answer goes into the field that has the title of its question. When two questions of a survey have the same title, nobody can tell which field an answer belongs to. This can happen when "Please explain" comes twice. A response that answers one of them doesn't become a process. The report has an entry for it under `errors`, with the title.
+
+Give the two questions different titles in SurveyMonkey, and start the migration again. A second run creates every template and every process again, also the complete ones. Delete those of the first run in Tallyfy before you start it. Otherwise you have them twice.
+
 ## AI-Powered Features
 
 This migrator uses AI as a critical component for intelligent survey transformation:
@@ -206,7 +223,7 @@ This migrator uses AI as a critical component for intelligent survey transformat
 | Min/max values | Full | Validation rules preserved |
 | Custom error messages | None | Generic validation messages |
 | Question descriptions | Full | Preserved as help text |
-| Answer piping | Limited | Stored as metadata |
+| Answer piping | Not yet | [#30](https://github.com/tallyfy/migrator/issues/30) |
 | Skip logic | Limited | Converted to step conditions |
 
 ## Migration Phases
@@ -237,8 +254,6 @@ This migrator uses AI as a critical component for intelligent survey transformat
 - Creates process instances
 - Maps response data to fields
 - Handles all answer types (choices, text, matrix, ranking, files)
-- Preserves submission metadata and custom variables
-- Maintains respondent information
 
 ### Phase 5: Validation & Testing (15-30 minutes)
 - Verifies field mappings
@@ -302,7 +317,7 @@ SurveyMonkey's multi-page survey approach maps naturally to Tallyfy's step-based
 - **Slider Visual**: Slider UI becomes text input
 - **Star Rating Visual**: Star rating becomes numeric text
 - **Piping/Variables**: Dynamic text substitution becomes static
-- **Quiz Scoring**: Quiz scores stored as metadata only
+- **Quiz Scoring**: Scores stay in SurveyMonkey
 
 ### Requires Manual Configuration
 - **Complex Skip Logic**: Some patterns need simplification

@@ -132,3 +132,96 @@ def test_typeform_says_how_many_responses_it_leaves(tallyfy, tmp_path):
     assert report['errors'] == ['Contact: 299 more responses are not migrated. A run takes 1 of a form (MAX_RESPONSES_PER_FORM).']
     assert (report['status'], run.returncode) == ('completed_with_errors', 1)
     assert run.stdout.strip().splitlines()[-1] == 'Responses Not Migrated: 299'
+
+
+def surveymonkey(tallyfy, folder, questions, responses, **settings):
+    """Runs surveymonkey. The responses are the pages of its answer, each with the answers by the id of the question."""
+    total = sum(len(page) for page in responses)
+    pages = [{
+        'total': total, 'links': {'next': 'https://example.com'} if number < len(responses) else {}, 'data': [
+            {'id': response, 'pages': [{'id': 'p1', 'questions': [{'id': question, 'answers': answers} for question, answers in given.items()]}]}
+            for response, given in page.items()],
+    } for number, page in enumerate(responses, 1)]
+    return start('surveymonkey', tallyfy, folder, RESPONDENTS='["zoe@example.com"]', **settings, SOURCE=json.dumps({
+        '/surveys/s1/details': {'id': 's1', 'title': 'Contact', 'pages': [{'id': 'p1', 'questions': questions}]},
+        '/surveys/s1/responses/bulk': pages,
+    }))
+
+
+def texts(*headings):
+    return [{'id': f'q{number}', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': heading}]}
+            for number, heading in enumerate(headings)]
+
+
+@pytest.mark.parametrize('headings, answered, prerun', [
+    (['Name', 'Town'], ['q0', 'q1'], {'f0': 'answer to q0', 'f1': 'answer to q1'}),
+    (['<strong>Name</strong>', 'Town '], ['q0', 'q1'], {'f0': 'answer to q0', 'f1': 'answer to q1'}),
+    (['Why?', 'Why?'], ['q0', 'q1'], None),
+    (['Why?', 'Why?'], ['q0'], None),
+    (['Why?', 'Why?'], ['q1'], None),
+    (['<b>Why?</b>', 'Why?'], ['q1'], None),
+])
+def test_surveymonkey_with_equal_headings(headings, answered, prerun, tallyfy, tmp_path):
+    """Another response answers only the last question, so it becomes a process in each case."""
+    run = surveymonkey(tallyfy, tmp_path, texts(*headings, 'Age'), [{
+        'r0': {question: [{'text': f'answer to {question}'}] for question in answered}, 'r1': {'q2': [{'text': '41'}]}}])
+    assert started(tallyfy) == [*([prerun] if prerun else []), {'f2': '41'}]
+    report = newest_report(tmp_path)
+    assert ['"Why?"' in error and error.startswith('Response r0: ') for error in report['errors']] == ([] if prerun else [True])
+    assert (report['status'], run.returncode) == (('completed', 0) if prerun else ('completed_with_errors', 1))
+    assert [f'Created process for response {response}' in run.stdout + run.stderr for response in ('r0', 'r1')] == [bool(prerun), True]
+
+
+CHOICES = [{'id': '5001', 'text': 'Good'}, {'id': '5002', 'text': 'Bad'}]
+ROWS = [{'id': '7001', 'text': 'Kitchen'}, {'id': '7002', 'text': 'Bath'}]
+COLUMNS = [{'id': '8001', 'text': 'Price', 'choices': CHOICES}, {'id': '8002', 'text': 'Size', 'choices': [{'id': '5003', 'text': 'Big'}]}]
+OTHER, COMMENT = {'id': '5009', 'text': 'Other', 'is_answer_choice': True}, {'id': '5009', 'text': 'Why?', 'is_answer_choice': False}
+WROTE = {'other_id': '5009', 'text': 'Dusty'}
+GOOD, BAD, DROPDOWN = {'choice_id': '5001'}, {'choice_id': '5002'}, {'id': 5002, 'text': 'Bad'}
+FILES = ['https://example.com/files/plan.pdf', 'https://example.com/files/photo.png']
+
+
+@pytest.mark.parametrize('family, subtype, parts, answers, value, dusty', [
+    ('single_choice', 'vertical', {}, [BAD], 'Bad', False),
+    ('single_choice', 'vertical', {'other': OTHER}, [WROTE], 'Other', True),
+    ('single_choice', 'vertical', {'other': COMMENT}, [BAD, WROTE], 'Bad', True),
+    ('single_choice', 'vertical', {'other': [COMMENT]}, [WROTE], None, True),
+    ('single_choice', 'menu', {}, [BAD], DROPDOWN, False),
+    ('single_choice', 'menu', {'other': COMMENT}, [BAD, WROTE], DROPDOWN, True),
+    ('multiple_choice', 'vertical', {}, [GOOD], [{'id': 5001, 'text': 'Good', 'selected': True}], False),
+    ('multiple_choice', 'vertical', {'other': COMMENT}, [GOOD, BAD, WROTE],
+     [{'id': 5001, 'text': 'Good', 'selected': True}, {**DROPDOWN, 'selected': True}], True),
+    ('matrix', 'single', {'rows': ROWS}, [{'row_id': '7001', **GOOD}, {'row_id': '7002', **BAD}], 'Kitchen: Good\nBath: Bad', False),
+    ('matrix', 'rating', {'rows': [{'id': '7001', 'text': ''}], 'choices': [{'id': '5001', 'text': '', 'weight': 4}]},
+     [{'row_id': '7001', **GOOD}], '4', False),
+    ('matrix', 'ranking', {'rows': ROWS, 'choices': [{'id': '5001', 'text': '1'}, {'id': '5002', 'text': '2'}]},
+     [{'row_id': '7001', **BAD}, {'row_id': '7002', **GOOD}], 'Kitchen: 2\nBath: 1', False),
+    ('matrix', 'menu', {'rows': ROWS, 'cols': COLUMNS, 'choices': None},
+     [{'row_id': '7001', 'col_id': '8001', **BAD}, {'row_id': '7002', 'col_id': '8002', 'choice_id': '5003'}],
+     'Kitchen, Price: Bad\nBath, Size: Big', False),
+    ('matrix', 'single', {'rows': ROWS, 'other': COMMENT}, [{'row_id': '7001', **GOOD}, WROTE], 'Kitchen: Good\nDusty', False),
+    ('demographic', 'international', {'rows': [{'id': '7001', 'type': 'name', 'text': 'Name'}, {'id': '7002', 'type': 'city', 'text': 'City'}]},
+     [{'row_id': '7001', 'text': 'Zoe'}, {'row_id': '7002', 'text': 'Oslo'}], 'Name: Zoe\nCity: Oslo', False),
+    ('open_ended', 'multi', {'rows': ROWS}, [{'row_id': '7002', 'text': 'Cold'}], 'Bath: Cold', False),
+    ('datetime', 'date_only', {'rows': ROWS[:1]}, [{'row_id': '7001', 'text': '03/04/2026'}], '03/04/2026', False),
+    ('file_upload', 'file_upload', {}, [{'download_url': url, 'content_type': 'x'} for url in FILES], [
+        {'filename': url.split('/')[-1], 'source': 'url', 'subject': {}, 'uploaded_from': '', 'url': url} for url in FILES], False),
+])
+def test_surveymonkey_with_each_kind_of_answer(family, subtype, parts, answers, value, dusty, tallyfy, tmp_path):
+    """Its answers have ids. The process has the texts that the survey has for them."""
+    question = {'id': 'q1', 'family': family, 'subtype': subtype, 'headings': [{'heading': 'Rooms'}], 'answers': {'choices': CHOICES, **parts}}
+    run = surveymonkey(tallyfy, tmp_path, [question], [{'r1': {'q1': answers}}])
+    assert started(tallyfy) == [{'f0': value} if value else None]
+    assert newest_report(tmp_path)['errors'] == (['Response r1: Tallyfy has no place for this answer. Rooms: Dusty'] if dusty else [])
+    assert run.returncode == (1 if dusty else 0)
+
+
+@pytest.mark.parametrize('settings, names, left', [({}, ['Ada', 'Bo', 'Cy'], 0), ({'MAX_RESPONSES_PER_SURVEY': '2'}, ['Ada', 'Bo'], 1)])
+def test_surveymonkey_reads_all_pages(settings, names, left, tallyfy, tmp_path):
+    answers = [{'r1': {'q0': [{'text': 'Ada'}]}, 'r2': {'q0': [{'text': 'Bo'}]}}, {'r3': {'q0': [{'text': 'Cy'}]}}]
+    run = surveymonkey(tallyfy, tmp_path, texts('Name'), answers, **settings)
+    assert started(tallyfy) == [{'f0': name} for name in names]
+    report = newest_report(tmp_path)
+    assert report['statistics']['responses_not_migrated'] == left
+    assert report['errors'] == ([f'Contact: {left} more responses are not migrated. A run takes 2 of a survey.'] if left else [])
+    assert run.stdout.strip().splitlines()[-1] == f'Responses Not Migrated: {left}'
