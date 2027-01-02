@@ -20,7 +20,7 @@ STARTED_BY_SCRIPT = [vendor for vendor, script in SCRIPTS.items() if os.path.get
 FUNCTIONS = """
 python3() {
     case "$*" in
-        *main*) echo "$*" >> calls ;;
+        *main*) echo "$*" >> calls; return "${ENDS_WITH:-0}" ;;
         *) echo "Python 3.12" ;;
     esac
 }
@@ -95,6 +95,15 @@ def call(*args, **settings):
 
 def test_the_scripts_are_found():
     assert set(MIGRATORS) - set(STARTED_BY_SCRIPT) == {'typeform'}
+
+
+@pytest.mark.parametrize('vendor', ['process-street', 'rocketlane'])
+@pytest.mark.parametrize('code', [0, 1])
+def test_a_script_says_success_only_when_the_migration_did(vendor, code, tmp_path):
+    run, calls = start_script(vendor, tmp_path, ENDS_WITH=str(code))
+    assert len(calls) == 1
+    assert run.returncode == code
+    assert ('completed successfully' in run.stdout) == (code == 0)
 
 
 @pytest.mark.parametrize('vendor', STARTED_BY_SCRIPT)

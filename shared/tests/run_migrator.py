@@ -5,6 +5,7 @@ Runs one migrator from its command line, with a made-up source system.
 
 Every request goes to the local address, whatever host the migrator names, so no
 real account is ever touched. Files are written in the working directory.
+REFUSED names a method of the source client that gets a 401.
 """
 
 import importlib
@@ -209,6 +210,8 @@ class Source:
 
         def answer(*args, **kwargs):
             signature.bind(self, *args, **kwargs)
+            if method == os.getenv('REFUSED'):
+                raise requests.HTTPError('401 Client Error: Unauthorized')
             given = self._answers.get(method, [])
             return given(*args, **kwargs) if callable(given) else given
         return answer
