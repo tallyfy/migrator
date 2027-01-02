@@ -145,7 +145,8 @@ steps are still sent. The template then counts as failed, no process starts from
 report names the step and the reason under `incomplete_templates`. The same happens when the
 source gives no steps. pipefy and process-street stop at the first step that fails. No
 process starts from that template either, and the report names it with the reason under
-`errors`, in the results of the phase.
+`errors`, in the results of the phase. With `continue_on_error: false` these two stop there
+and write no report.
 
 Tallyfy ignores a key that it doesn't know, so a part with a wrong name is lost without an
 error. Don't write the request for a step in a client. `step_body()` turns the words of a

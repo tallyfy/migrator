@@ -129,7 +129,7 @@ The template of a public workflow is not public. In Tallyfy, everybody on the in
 
 ### A template without all of its steps
 
-The migration creates a template and then its steps, one by one. When a step fails, the steps after it are not sent, and the template stays in Tallyfy without them. The migration doesn't count that workflow as migrated, and no process starts from it. For now, no process starts from a complete template either ([#30](https://github.com/tallyfy/migrator/issues/30)). The report names the workflow and the reason under `errors`, in the results of the phase.
+The migration creates a template and then its steps, one by one. When a step fails, the steps after it are not sent, and the template stays in Tallyfy without them. The migration doesn't count that workflow as migrated, and no process starts from it. For now, no process starts from a complete template either ([#30](https://github.com/tallyfy/migrator/issues/30)). The report names the workflow and the reason under `errors`, in the results of the phase. With `continue_on_error: false` the migration stops at that workflow and writes no report. The log names the workflow.
 
 ## Configuration
 

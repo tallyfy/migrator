@@ -154,7 +154,7 @@ Some parts of a template have no place in Tallyfy, or the migration doesn't send
 
 ### Two questions with the same title
 
-An answer goes into the field that has the title of its question. When two questions of a form have the same title, nobody can tell their answers apart. This can happen with two matrices that have the same rows, or when "Please explain" comes twice. A response that answers both questions doesn't become a process. The report has an entry for it under `errors`, with the title.
+An answer goes into the field that has the title of its question. When two questions of a form have the same title, nobody can tell which field an answer belongs to. This can happen with two matrices that have the same rows, or when "Please explain" comes twice. A response that answers one of them doesn't become a process. The report has an entry for it under `errors`, with the title.
 
 Give the two questions different titles in Typeform, and start the migration again. A second run creates every template and every process again, also the complete ones. Delete those of the first run in Tallyfy before you start it. Otherwise you have them twice.
 

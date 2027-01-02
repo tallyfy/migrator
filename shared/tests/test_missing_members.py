@@ -64,7 +64,8 @@ class Tallyfy(BaseHTTPRequestHandler):
         errors = refused_template(body)
         if errors or self.server.refuses_templates:
             return 422, {'message': 'The given data was invalid.', 'errors': errors}
-        fields = [{**field, 'id': f'f{number}'} for number, field in enumerate(body.get('prerun', []))]
+        # Tallyfy takes the spaces off both ends of each text that it gets
+        fields = [{**field, 'id': f'f{number}', 'label': field['label'].strip()} for number, field in enumerate(body.get('prerun', []))]
         self.server.template = {'id': 'c1', 'title': body['title'], 'prerun': fields}
         return 201, {'data': self.server.template}
 
@@ -459,16 +460,26 @@ def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
     ]
 
 
-@pytest.mark.parametrize('second, processes, errors', [('Kitchen', 1, 0), ('Your address', 0, 1)], ids=['two titles', 'one title'])
-def test_typeform_reads_the_answers_inside_a_group_and_a_matrix(second, processes, errors, tallyfy, tmp_path):
-    group = {'id': 'g1', 'type': 'group', 'title': 'You', 'properties': {'fields': [{'id': 'q1', 'type': 'email', 'title': 'Your address'}]}}
+@pytest.mark.parametrize('group_title, second, answered, prerun', [
+    ('You', 'Kitchen', ['q1', 'q2'], {'f0': 'zoe@example.com', 'f1': 'Dirty'}),
+    ('You', 'Kitchen', ['q2'], {'f1': 'Dirty'}),
+    ('Kitchen', 'Kitchen', ['q1', 'q2'], {'f0': 'zoe@example.com', 'f1': 'Dirty'}),
+    ('You', 'Your address', ['q1', 'q2'], None),
+    ('You', 'Your address', ['q1'], None),
+    ('You', 'Your address', ['q2'], None),
+    ('You', 'Your address ', ['q1'], None),
+    ('You', 'Your address ', ['q2'], None),
+])
+def test_typeform_reads_the_answers_inside_a_group_and_a_matrix(group_title, second, answered, prerun, tallyfy, tmp_path):
+    """With the same title twice, an answer could end up in the field of the other question."""
+    group = {'id': 'g1', 'type': 'group', 'title': group_title, 'properties': {'fields': [{'id': 'q1', 'type': 'email', 'title': 'Your address'}]}}
     matrix = {'id': 'm1', 'type': 'matrix', 'title': 'Rooms', 'properties': {'fields': [
         {'id': 'q2', 'type': 'multiple_choice', 'title': second, 'properties': {'choices': [{'label': 'Clean'}, {'label': 'Dirty'}]}}]}}
-    answers = [{'type': 'email', 'email': 'zoe@example.com', 'field': {'id': 'q1'}}, {'type': 'choice', 'choice': {'label': 'Dirty'}, 'field': {'id': 'q2'}}]
+    answers = {'q1': {'type': 'email', 'email': 'zoe@example.com', 'field': {'id': 'q1'}}, 'q2': {'type': 'choice', 'choice': {'label': 'Dirty'}, 'field': {'id': 'q2'}}}
     start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]', SOURCE=json.dumps({
-        'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [group, matrix]}, 'get_responses': {'items': [{'response_id': 'r1', 'answers': answers}]}}))
-    assert [process['prerun'] for process in posted(tallyfy, f'{INSIDE}/runs')] == [{'f0': 'zoe@example.com', 'f1': 'Dirty'}] * processes
-    assert len(newest_report(tmp_path)['errors']) == errors
+        'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [group, matrix]}, 'get_responses': {'items': [{'response_id': 'r1', 'answers': [answers[question] for question in answered]}]}}))
+    assert [process['prerun'] for process in posted(tallyfy, f'{INSIDE}/runs')] == ([prerun] if prerun else [])
+    assert ['Your address' in error for error in newest_report(tmp_path)['errors']] == ([] if prerun else [True])
 
 
 @pytest.mark.parametrize('vendor', ['typeform', 'surveymonkey'])

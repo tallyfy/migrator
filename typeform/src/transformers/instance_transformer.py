@@ -115,6 +115,7 @@ class InstanceTransformer:
         keys were discarded by the API, which keys strictly by timeline_id.
         """
         titles = self._field_titles(form_structure)
+        labels = [str(field.get('label')) for field in kickoff_fields or []]
         values: Dict[str, Any] = {}
         unnamed: List[str] = []
 
@@ -134,8 +135,8 @@ class InstanceTransformer:
                 unnamed.append(field_id or '<unknown>')
                 continue
 
-            if title in values:
-                raise ValueError(f'Two questions have the title "{title}", so nobody can tell which answer belongs to which.')
+            if labels.count(title) > 1:
+                raise ValueError(f'Several questions have the title "{title}", so nobody can tell which one this answer belongs to.')
             values[title] = value
 
         if unnamed:
