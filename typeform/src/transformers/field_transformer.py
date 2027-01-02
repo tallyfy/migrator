@@ -23,6 +23,7 @@ class FieldTransformer:
             'multiple_choice': 'radio',
             'picture_choice': 'radio',
             'dropdown': 'dropdown',
+            'checkbox': 'multiselect',
             'yes_no': 'radio',
             'email': 'email',
             'number': 'text',
@@ -67,7 +68,7 @@ class FieldTransformer:
         }
         
         # Handle choice fields
-        if field_type in ['multiple_choice', 'picture_choice', 'dropdown']:
+        if field_type in ['multiple_choice', 'picture_choice', 'dropdown', 'checkbox']:
             choices = field.get('properties', {}).get('choices', [])
             tallyfy_field['options'] = self._transform_choices(choices)
             

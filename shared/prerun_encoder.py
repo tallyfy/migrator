@@ -95,25 +95,17 @@ def _capture_options(capture: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def _find_option(options: Sequence[Dict[str, Any]], value: Any) -> Optional[Dict[str, Any]]:
     """
-    Resolve a raw value to one of a capture's options.
+    The option of a field that has the text of a value.
 
-    Matches on option text first (the middleware's behaviour, and what users'
-    exported data usually contains), then falls back to matching on option id.
+    An id never counts. Most options get their number from us, so the answer "2" would
+    end up as the second option. Tallyfy takes the spaces off both ends of an option, so
+    they don't count either. Of several options with one text it is the first, because the
+    process shows that text in each case.
     """
     if value is None:
         return None
-
-    for option in options:
-        if option.get('text') == value:
-            return option
-
-    # Fall back to id matching, tolerating int/str drift between systems.
-    for option in options:
-        option_id = option.get('id')
-        if option_id is not None and str(option_id) == str(value):
-            return option
-
-    return None
+    text = str(value).strip()
+    return next((option for option in options if str(option.get('text')).strip() == text), None)
 
 
 def lost_choices(value: Any, capture: Dict[str, Any]) -> List[str]:

@@ -84,19 +84,36 @@ def test_pipefy_with_equal_labels(start_form, phase, answered, prerun, step_valu
     assert [process['name'] for process in posted(tallyfy, f'{INSIDE}/runs')] == ([] if refused else ['A deal'])
 
 
+RANGES, SPACES, EQUAL = ['1-5', '6-10', '11-20'], ['Good ', ' Bad'], ['Good', 'Bad', 'Bad']
+
+
 @pytest.mark.parametrize('in_start_form', [True, False])
-def test_pipefy_with_a_choice_that_is_gone(in_start_form, tallyfy, tmp_path):
+@pytest.mark.parametrize('kind, options, picked, value, gone', [
+    ('checklist_vertical', ['Kitchen', 'Bath'], ['Kitchen', 'Cellar'], None, 'Cellar'),
+    ('checklist_vertical', RANGES, ['1-5', '2'], None, '2'),
+    ('select', RANGES, '2', None, '2'),
+    ('radio_vertical', RANGES, '2', None, '2'),
+    ('checklist_vertical', SPACES, SPACES, [{'id': 1, 'text': 'Good', 'selected': True}, {'id': 2, 'text': 'Bad', 'selected': True}], None),
+    ('select', SPACES, ' Bad', {'id': 2, 'text': 'Bad'}, None),
+    ('radio_vertical', SPACES, 'Good ', 'Good', None),
+    ('select', EQUAL, 'Bad', {'id': 2, 'text': 'Bad'}, None),
+])
+def test_pipefy_with_a_choice(kind, options, picked, value, gone, in_start_form, tallyfy, tmp_path):
     """Somebody can take a choice out of a pipe after it was picked. The card isn't complete without it."""
-    field = {'id': 'rooms', 'label': 'Rooms', 'type': 'checklist_vertical', 'options': ['Kitchen', 'Bath']}
-    cards = pipefy(tallyfy, tmp_path, *([field], []) if in_start_form else ([], [field]),
-                   {'rooms': {'value': '["Kitchen", "Cellar"]', 'array_value': ['Kitchen', 'Cellar']}})
-    assert (cards['successful'], cards['failed']) == (0, 1)
-    assert ['Rooms: Cellar' in error for error in cards['errors']] == [True]
+    field = {'id': 'rooms', 'label': 'Rooms', 'type': kind, 'options': options}
+    answer = {'value': json.dumps(picked), 'array_value': picked} if isinstance(picked, list) else {'value': picked}
+    cards = pipefy(tallyfy, tmp_path, *([field], []) if in_start_form else ([], [field]), {'rooms': answer})
+    assert (cards['successful'], cards['failed']) == ((0, 1) if gone else (1, 0))
+    assert [f"Rooms: {gone}'" in error for error in cards['errors']] == ([True] if gone else [])
+    sent = started(tallyfy) if in_start_form else [body['taskdata'] for method, _, body in tallyfy.requests if method == 'PUT']
+    assert sent == ([] if gone else [{'f0' if in_start_form else 's0': value}])
 
 
 PICKED = {'Clean': {'id': 1, 'text': 'Clean', 'selected': True}}
 DUSTY = 'Response r1: Tallyfy has no place for this answer. Kitchen: Dusty'
-PLAN = 'https://api.typeform.com/forms/f1/responses/r1/fields/q1/files/plan.pdf'
+NO_TEXT = {'id': 'c1', 'ref': 'x'}
+FILES = ['https://example.com/files/plan.pdf', 'https://example.com/files/photo.png']
+LINKS = [{'filename': url.split('/')[-1], 'source': 'url', 'subject': {}, 'uploaded_from': '', 'url': url} for url in FILES]
 
 
 @pytest.mark.parametrize('kind, several, answer, value, error', [
@@ -107,21 +124,61 @@ PLAN = 'https://api.typeform.com/forms/f1/responses/r1/fields/q1/files/plan.pdf'
     ('multiple_choice', True, {'type': 'choices', 'choices': {'labels': ['Clean'], 'other': 'Dusty'}}, [PICKED['Clean']], DUSTY),
     ('multiple_choice', True, {'type': 'choices', 'choices': {'other': 'Dusty'}}, None, DUSTY),
     ('multiple_choice', True, {'type': 'choices', 'choices': {'labels': ['Clean', 'Gone']}}, 'no process', 'Kitchen: Gone'),
+    ('multiple_choice', False, {'type': 'choice', 'choice': {'other': ''}}, None, None),
+    ('multiple_choice', False, {'type': 'choice', 'choice': NO_TEXT}, 'no process', 'Kitchen: {"id": "c1", "ref": "x"}'),
+    ('dropdown', False, {'type': 'choice', 'choice': NO_TEXT}, 'no process', 'Kitchen: {"id": "c1", "ref": "x"}'),
+    ('multiple_choice', True, {'type': 'choices', 'choices': {'ids': ['c1']}}, 'no process', 'Kitchen: {"ids": ["c1"]}'),
+    ('multiple_choice', True, {'type': 'choices', 'choices': {'ids': ['c1'], 'refs': ['x']}}, 'no process', 'Kitchen: x'),
+    ('multiple_choice', True, {'type': 'choices', 'choices': {'labels': []}}, None, None),
+    ('checkbox', False, {'type': 'choices', 'choices': [{'label': 'Clean', **NO_TEXT}]}, [PICKED['Clean']], None),
+    ('checkbox', False, {'type': 'choices', 'choices': [NO_TEXT]}, 'no process', 'Kitchen: {"id": "c1", "ref": "x"}'),
     ('yes_no', False, {'type': 'boolean', 'boolean': True}, 'Yes', None),
     ('yes_no', False, {'type': 'boolean', 'boolean': False}, 'No', None),
     ('legal', False, {'type': 'boolean', 'boolean': True}, 'I Accept', None),
     ('legal', False, {'type': 'boolean', 'boolean': False}, 'I Decline', None),
-    ('file_upload', False, {'type': 'file_url', 'file_url': PLAN},
-     [{'filename': 'plan.pdf', 'source': 'url', 'subject': {}, 'uploaded_from': '', 'url': PLAN}], None),
+    ('file_upload', False, {'type': 'file_url', 'file_url': FILES[0]}, LINKS[:1], None),
+    ('file_upload', False, {'type': 'file_urls', 'file_urls': FILES}, LINKS, None),
 ])
 def test_typeform_with_each_kind_of_answer(kind, several, answer, value, error, tallyfy, tmp_path):
     properties = {'allow_multiple_selection': several, 'allow_other_choice': True, 'choices': [{'label': 'Clean'}, {'label': 'Dirty'}]}
-    question = {'id': 'q1', 'type': kind, 'title': 'Kitchen', 'properties': properties if kind in ('multiple_choice', 'dropdown') else {}}
+    question = {'id': 'q1', 'type': kind, 'title': 'Kitchen',
+                'properties': properties if kind in ('multiple_choice', 'dropdown', 'checkbox') else {}}
     run = typeform(tallyfy, tmp_path, [question], [{**answer, 'field': {'id': 'q1', 'type': kind, 'ref': 'x'}}])
     assert started(tallyfy) == ([] if value == 'no process' else [{'f0': value} if value else None])
     errors = newest_report(tmp_path)['errors']
     assert [error in given and given.startswith('Response r1: ') for given in errors] == ([True] if error else [])
     assert run.returncode == (1 if error else 0)
+
+
+def test_typeform_with_an_answer_to_a_question_that_is_gone(tallyfy, tmp_path):
+    answers = [{'type': 'text', 'text': 'Zoe', 'field': {'id': 'q1', 'type': 'short_text'}},
+               {'type': 'choice', 'choice': {'other': 'Dusty'}, 'field': {'id': 'q9', 'type': 'multiple_choice'}}]
+    typeform(tallyfy, tmp_path, [{'id': 'q1', 'type': 'short_text', 'title': 'Name'}], answers)
+    assert started(tallyfy) == [{'f0': 'Zoe'}]
+    assert newest_report(tmp_path)['errors'] == ['Response r1: Tallyfy has no place for this answer. q9: Dusty']
+
+
+@pytest.mark.parametrize('kind, several, labels, picked, value, gone', [
+    ('multiple_choice', False, ['2', '4', '6'], '1', None, '1'),
+    ('dropdown', False, ['2', '4', '6'], '1', None, '1'),
+    ('multiple_choice', True, ['2', '4', '6'], ['2', '3'], None, '3'),
+    ('dropdown', False, RANGES, '2', None, '2'),
+    ('multiple_choice', False, ['2', '4', '6'], '2', '2', None),
+    ('dropdown', False, ['2', '4', '6'], '2', {'id': 1, 'text': '2'}, None),
+    ('multiple_choice', False, SPACES, 'Good ', 'Good', None),
+    ('dropdown', False, SPACES, ' Bad', {'id': 2, 'text': 'Bad'}, None),
+    ('multiple_choice', True, SPACES, SPACES, [{'id': 1, 'text': 'Good', 'selected': True}, {'id': 2, 'text': 'Bad', 'selected': True}], None),
+    ('multiple_choice', False, EQUAL, 'Bad', 'Bad', None),
+    ('dropdown', False, EQUAL, 'Bad', {'id': 2, 'text': 'Bad'}, None),
+])
+def test_typeform_finds_a_choice_by_its_text(kind, several, labels, picked, value, gone, tallyfy, tmp_path):
+    """A choice that is gone can be a number. That isn't the place of another choice."""
+    choices = [{'id': f'c{label}', 'ref': f'r-{label}', 'label': label} for label in labels]
+    question = {'id': 'q1', 'type': kind, 'title': 'Kitchen', 'properties': {'allow_multiple_selection': several, 'choices': choices}}
+    answer = {'type': 'choices', 'choices': {'labels': picked}} if several else {'type': 'choice', 'choice': {'label': picked}}
+    typeform(tallyfy, tmp_path, [question], [{**answer, 'field': {'id': 'q1', 'type': kind}}])
+    assert started(tallyfy) == ([] if gone else [{'f0': value}])
+    assert [f"Kitchen: {gone}'" in error for error in newest_report(tmp_path)['errors']] == ([True] if gone else [])
 
 
 def test_typeform_says_how_many_responses_it_leaves(tallyfy, tmp_path):
@@ -178,7 +235,6 @@ COLUMNS = [{'id': '8001', 'text': 'Price', 'choices': CHOICES}, {'id': '8002', '
 OTHER, COMMENT = {'id': '5009', 'text': 'Other', 'is_answer_choice': True}, {'id': '5009', 'text': 'Why?', 'is_answer_choice': False}
 WROTE = {'other_id': '5009', 'text': 'Dusty'}
 GOOD, BAD, DROPDOWN = {'choice_id': '5001'}, {'choice_id': '5002'}, {'id': 5002, 'text': 'Bad'}
-FILES = ['https://example.com/files/plan.pdf', 'https://example.com/files/photo.png']
 
 
 @pytest.mark.parametrize('family, subtype, parts, answers, value, dusty', [
@@ -204,8 +260,7 @@ FILES = ['https://example.com/files/plan.pdf', 'https://example.com/files/photo.
      [{'row_id': '7001', 'text': 'Zoe'}, {'row_id': '7002', 'text': 'Oslo'}], 'Name: Zoe\nCity: Oslo', False),
     ('open_ended', 'multi', {'rows': ROWS}, [{'row_id': '7002', 'text': 'Cold'}], 'Bath: Cold', False),
     ('datetime', 'date_only', {'rows': ROWS[:1]}, [{'row_id': '7001', 'text': '03/04/2026'}], '03/04/2026', False),
-    ('file_upload', 'file_upload', {}, [{'download_url': url, 'content_type': 'x'} for url in FILES], [
-        {'filename': url.split('/')[-1], 'source': 'url', 'subject': {}, 'uploaded_from': '', 'url': url} for url in FILES], False),
+    ('file_upload', 'file_upload', {}, [{'download_url': url, 'content_type': 'x'} for url in FILES], LINKS, False),
 ])
 def test_surveymonkey_with_each_kind_of_answer(family, subtype, parts, answers, value, dusty, tallyfy, tmp_path):
     """Its answers have ids. The process has the texts that the survey has for them."""
@@ -214,6 +269,23 @@ def test_surveymonkey_with_each_kind_of_answer(family, subtype, parts, answers, 
     assert started(tallyfy) == [{'f0': value} if value else None]
     assert newest_report(tmp_path)['errors'] == (['Response r1: Tallyfy has no place for this answer. Rooms: Dusty'] if dusty else [])
     assert run.returncode == (1 if dusty else 0)
+
+
+@pytest.mark.parametrize('subtype, texts_of_choices, picked, value', [
+    ('vertical', ['5003', 'Bad'], '5003', None),
+    ('menu', ['5003', 'Bad'], '5003', None),
+    ('vertical', SPACES, '5001', 'Good'),
+    ('menu', SPACES, '5002', {'id': 5002, 'text': 'Bad'}),
+    ('vertical', ['Bad', 'Bad'], '5002', 'Bad'),
+    ('menu', ['Bad', 'Bad'], '5002', {'id': 5001, 'text': 'Bad'}),
+])
+def test_surveymonkey_finds_a_choice_by_its_id(subtype, texts_of_choices, picked, value, tallyfy, tmp_path):
+    """Choice 5003 is gone, and the text of another one is its number."""
+    choices = [{'id': str(number), 'text': text} for number, text in enumerate(texts_of_choices, 5001)]
+    question = {'id': 'q1', 'family': 'single_choice', 'subtype': subtype, 'headings': [{'heading': 'Rooms'}], 'answers': {'choices': choices}}
+    surveymonkey(tallyfy, tmp_path, [question], [{'r1': {'q1': [{'choice_id': picked}]}}])
+    assert started(tallyfy) == ([{'f0': value}] if value else [])
+    assert ['Rooms: {"choice_id": "5003"}' in error for error in newest_report(tmp_path)['errors']] == ([] if value else [True])
 
 
 @pytest.mark.parametrize('settings, names, left', [({}, ['Ada', 'Bo', 'Cy'], 0), ({'MAX_RESPONSES_PER_SURVEY': '2'}, ['Ada', 'Bo'], 1)])

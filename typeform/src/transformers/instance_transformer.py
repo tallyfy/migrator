@@ -104,9 +104,10 @@ class InstanceTransformer:
         titles = self._field_titles(form_structure)
         texts = []
         for answer in answers:
-            text = (answer.get('choice') or answer.get('choices') or {}).get('other')
-            if text:
-                texts.append(f"{titles.get(str((answer.get('field') or {}).get('id')))}: {text}")
+            picked = answer.get('choice') or answer.get('choices')
+            if isinstance(picked, dict) and picked.get('other'):
+                field_id = str((answer.get('field') or {}).get('id'))
+                texts.append(f"{titles.get(field_id, field_id)}: {picked['other']}")
         return texts
 
     def _extract_answers(self, answers: List[Dict[str, Any]],
@@ -199,14 +200,14 @@ class InstanceTransformer:
             yes, no = ('I Accept', 'I Decline') if (answer.get('field') or {}).get('type') == 'legal' else ('Yes', 'No')
             return yes if val else no
         
-        elif field_type == 'choice':
-            return (answer.get('choice') or {}).get('label')
-        
-        elif field_type == 'choices':
-            choices = answer.get('choices', {})
-            if choices:
-                return choices.get('labels') or choices.get('refs')
-            return None
+        elif field_type in ('choice', 'choices'):
+            picked = answer.get(field_type) or {}
+            if isinstance(picked, list):  # The answer to a checkbox
+                return [choice.get('label') or json.dumps(choice) for choice in picked] or None
+            text = picked.get('label') or picked.get('labels') or picked.get('refs')
+            if text or picked.get('other') or not any(picked.values()):
+                return text or None
+            return json.dumps(picked)  # No field has this choice, so the report names it
         
         elif field_type == 'date':
             return answer.get('date')
@@ -217,8 +218,8 @@ class InstanceTransformer:
         elif field_type == 'phone_number':
             return answer.get('phone_number')
         
-        elif field_type == 'file_url':
-            return answer.get('file_url')
+        elif field_type in ('file_url', 'file_urls'):
+            return answer.get(field_type)
         
         elif field_type == 'payment':
             payment = answer.get('payment')

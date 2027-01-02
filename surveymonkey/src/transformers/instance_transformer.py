@@ -189,7 +189,7 @@ class InstanceTransformer:
         if question_info.get('family') in CHOICES:
             # A comment beside the choices has no name
             picked = [names.get(str(answer['other_id'])) if answer.get('other_id')
-                      else str(answer.get('choice_id') or answer.get('text') or json.dumps(answer)) for answer in answers]
+                      else names.get(str(answer.get('choice_id'))) or answer.get('text') or json.dumps(answer) for answer in answers]
             return [choice for choice in picked if choice] or None
 
         if question_info.get('family') == 'file_upload':

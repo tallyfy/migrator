@@ -164,6 +164,8 @@ Give the two fields different labels in Pipefy, and start the migration again. A
 
 A field in Tallyfy only takes its own choices. A card can have a choice that the field doesn't have any more. With such a choice in the start form, the card doesn't become a process. With one in a phase, the process is there, but without the values of the phases. In both cases the card counts as failed, and the report names the card and the choice under `errors`, in the results of the phase.
 
+When two choices of a field have the same text, the field in Tallyfy gets the first of them. The process shows the same text either way.
+
 ## What Gets Migrated
 
 ### ✅ Successfully Migrated

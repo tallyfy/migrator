@@ -196,8 +196,13 @@ fields have the label, it raises `PrerunEncodingError` with the label in it, bec
 could end up in the wrong field and nobody would notice. Let it reach the report: no process
 for that response or card, and an entry under `errors`.
 
-Each value that the source gives is in the process, or the report names it with its response
-or card. A choice that the field doesn't have raises under `strict=True` (`lost_choices()`).
+Each answer of a response, and each field value of a card, is in the process or in the report.
+In neither yet (#30): hidden fields, variables, the score, the time and the contact data of a
+response, and the comments, files, description, assignees, due date and labels of a card.
+
+A choice that the field doesn't have raises under `strict=True` (`lost_choices()`). Only its text
+counts, without the spaces at both ends. Never look for a choice by the id of an option: most of
+these ids come from us, so the answer "2" would become the second option.
 A text under "Other" and a comment have no field, so the transformers of typeform and
 surveymonkey return them as `unplaced`, and the process starts without them.
 `shared/tests/test_answers.py` runs typeform, surveymonkey and pipefy from the command line

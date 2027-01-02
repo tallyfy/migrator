@@ -32,6 +32,15 @@ INSIDE = f'/api/organizations/{ORG}'
 SWITCH = '--invite-missing-members'
 
 
+def trimmed(part):
+    """Tallyfy takes the spaces off both ends of each text that it gets."""
+    if isinstance(part, dict):
+        return {key: trimmed(value) for key, value in part.items()}
+    if isinstance(part, list):
+        return [trimmed(value) for value in part]
+    return part.strip() if isinstance(part, str) else part
+
+
 class Tallyfy(BaseHTTPRequestHandler):
     """Members, guests, templates and processes of one organization."""
 
@@ -45,7 +54,7 @@ class Tallyfy(BaseHTTPRequestHandler):
         self._answer(200, {'data': found}) if found else self._answer(404, {})
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        body = trimmed(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
         self.server.requests.append(('POST', self.path, body))
         actions = {
             '/oauth/token': lambda body: (200, {'access_token': 'token', 'expires_in': 3600}),
@@ -73,8 +82,7 @@ class Tallyfy(BaseHTTPRequestHandler):
         errors = refused_template(body)
         if errors or self.server.refuses_templates:
             return 422, {'message': 'The given data was invalid.', 'errors': errors}
-        # Tallyfy takes the spaces off both ends of each text that it gets
-        fields = [{**field, 'id': f'f{number}', 'label': field['label'].strip()} for number, field in enumerate(body.get('prerun', []))]
+        fields = [{**field, 'id': f'f{number}'} for number, field in enumerate(body.get('prerun', []))]
         self.server.template = {'id': 'c1', 'title': body['title'], 'prerun': fields}
         return 201, {'data': self.server.template}
 

@@ -13,14 +13,13 @@ This is open source software that we are happy to share with the community. Whil
 
 ## Overview
 
-Transform your SurveyMonkey surveys with their multi-page structures, question logic, and rich question types into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether surveys should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions and responses.
+Transform your SurveyMonkey surveys with their multi-page structures and rich question types into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether surveys should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions and responses.
 
 ### Key Benefits
 - AI-powered survey complexity analysis and intelligent splitting
 - Automatic conversion of large surveys (>20 questions) into multi-step workflows
 - SurveyMonkey page structure preserved as workflow steps
 - Complete question type mapping with validation preservation
-- Page logic and skip patterns transformed to conditional rules
 - Each response to a short survey becomes a process, with its answers in the kick-off form
 - Checkpoint/resume for large survey libraries
 
@@ -28,7 +27,7 @@ Transform your SurveyMonkey surveys with their multi-page structures, question l
 - **Surveys** -> Tallyfy Blueprints (single form or multi-step workflow)
 - **Questions** -> Tallyfy fields with appropriate field types
 - **Pages** -> Workflow steps with logical grouping
-- **Page Logic** -> Conditional Rules and Branching
+- **Skip Logic** -> Not migrated. The report doesn't list it, so look at it in SurveyMonkey and add it by hand
 - **Responses** -> Processes, with the answers in the kick-off form
 - **File Uploads** -> The address of the file at SurveyMonkey
 - **Team Members** -> Matched to Tallyfy members by email address
@@ -83,7 +82,7 @@ TALLYFY_ORG_ID=your_organization_id
 
 # Migration Options
 MIGRATE_RESPONSES=true
-# MAX_RESPONSES_PER_SURVEY=50  # Without it, a run takes all of them, up to 10,000 of a survey
+# MAX_RESPONSES_PER_SURVEY=50  # Without it, a run takes all completed ones, up to 10,000 of a survey
 ```
 
 ### Required AI Configuration (Essential for Survey Splitting)
@@ -149,7 +148,7 @@ Some parts of a template have no place in Tallyfy, or the migration doesn't send
 
 ### Which responses come along?
 
-A run takes all responses of a survey, up to 10,000. To take fewer, set `MAX_RESPONSES_PER_SURVEY`. The report then says under `errors` how many responses of a survey are left. The last line of the output has the number for all surveys.
+A run takes all completed responses of a survey, up to 10,000. The others don't come along, and the report doesn't count them. To take fewer, set `MAX_RESPONSES_PER_SURVEY`. The report then says under `errors` how many responses of a survey are left. The last line of the output has the number for all surveys.
 
 The process has the answers. Custom variables, the data of the contact and the time of the response don't come along yet ([#30](https://github.com/tallyfy/migrator/issues/30)).
 
@@ -157,9 +156,13 @@ A long survey becomes a template with several steps. The answers can't go into t
 
 ### An answer that Tallyfy has no place for
 
-A field in Tallyfy only takes its own choices. When somebody wrote a comment on a question or something under "Other", the process starts without that text. The report has it under `errors`, with the id of the response and the title of the question.
+A field in Tallyfy only takes its own choices. When somebody wrote a comment on a question with choices, or something under "Other", the process starts without that text. The report has it under `errors`, with the id of the response and the title of the question.
 
-Somebody can also have picked a choice that the question doesn't have any more. That response doesn't become a process, and the report names the choice.
+Somebody can also have picked a choice that the question doesn't have any more. That response doesn't become a process. SurveyMonkey gives only the id of the choice, so the report has the title of the question and this id.
+
+A matrix becomes one text field, so its comment is in that text. The text has the id of a choice that is gone. An answer in a row that is gone is there without the name of the row.
+
+When two choices of a question have the same text, the field gets the first of them. The process shows the same text either way.
 
 ### Two questions with the same title
 
@@ -224,7 +227,6 @@ This migrator uses AI as a critical component for intelligent survey transformat
 | Custom error messages | None | Generic validation messages |
 | Question descriptions | Full | Preserved as help text |
 | Answer piping | Not yet | [#30](https://github.com/tallyfy/migrator/issues/30) |
-| Skip logic | Limited | Converted to step conditions |
 
 ## Migration Phases
 
@@ -293,7 +295,7 @@ SurveyMonkey's multi-page survey approach maps naturally to Tallyfy's step-based
 
 #### Pages -> Steps
 - **Before (SurveyMonkey)**: Multiple pages with questions, optional skip logic
-- **After (Tallyfy)**: Multiple steps with form fields, conditional rules
+- **After (Tallyfy)**: Multiple steps with form fields
 - **AI Strategy**: Uses page boundaries as natural step breaks
 - **User Impact**: Similar completion experience
 
@@ -302,12 +304,6 @@ SurveyMonkey's multi-page survey approach maps naturally to Tallyfy's step-based
 - **After (Tallyfy)**: Standard form fields (text, radio, dropdown, file)
 - **AI Strategy**: Best-fit mapping with metadata preservation
 - **User Impact**: Some visual differences for complex question types
-
-#### Skip Logic -> Conditional Rules
-- **Before (SurveyMonkey)**: Page-level and question-level skip logic
-- **After (Tallyfy)**: Rule-based conditions between steps
-- **AI Strategy**: Simplifies complex logic while preserving intent
-- **User Impact**: Less dynamic but more predictable
 
 ## Known Limitations
 
@@ -320,7 +316,6 @@ SurveyMonkey's multi-page survey approach maps naturally to Tallyfy's step-based
 - **Quiz Scoring**: Scores stay in SurveyMonkey
 
 ### Requires Manual Configuration
-- **Complex Skip Logic**: Some patterns need simplification
 - **Collector Settings**: Email invitations, web links need reconfiguration
 - **Branding/Themes**: Custom styling not supported
 - **A/B Testing**: Random assignment not supported

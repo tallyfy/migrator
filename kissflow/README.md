@@ -113,7 +113,7 @@ The migration creates a template and then its steps, one by one. When a step fai
 
 ### Running items
 
-For now, no item that runs in Kissflow becomes a process in Tallyfy ([#30](https://github.com/tallyfy/migrator/issues/30)). The migration adds a required field "Process Title" to the start form of each process, and it doesn't fill that field yet. So Tallyfy refuses the process. The values of an item on a board don't fit the names of the fields yet. The report counts these items as failed, and the log has the reasons.
+For now, no item that runs in Kissflow becomes a process in Tallyfy ([#30](https://github.com/tallyfy/migrator/issues/30)). The migration adds a required field "Process Title" to the start form of each process, and it doesn't fill that field yet. So Tallyfy refuses the process. The values of an item on a board don't fit the names of the fields yet. The report counts these items as failed, and the log has the reasons. An item whose template wasn't created is only in the log.
 
 ### Running the migration a second time
 
