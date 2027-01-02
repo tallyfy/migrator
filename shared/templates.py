@@ -48,7 +48,7 @@ SECRET = re.compile(
     r'secret|token(?!i[sz])|pass(w|phrase|code)|\bpass\b|pwd|credential|header|auth(?!or(?!i[sz]))|bearer|cookie|hmac|'
     r'signature\b|(api|access|private|signing|shared|subscription|encryption)[ _-]?key', re.I)
 # A key and its value inside a text, such as "auth": "x" in the body of a webhook, or auth=x.
-PAIR = re.compile(r'("[^"]*"\s*:\s*|[\w-]+=)("(?:[^"\\]|\\.)*"|[^\s&"{\[]+)')
+PAIR = re.compile(r'("[^"]*"\s*:\s*|(?<![\w-])[\w-]+=)("(?:[^"\\]|\\.)*"|[^\s&"{\[]+)')
 NOT_SHOWN = 'It is not shown here, because it can hold a password.'
 REST_NOT_SHOWN = ' (The rest is not shown here, because it can hold a password.)'
 # What a transformer writes when the source says nothing about it.

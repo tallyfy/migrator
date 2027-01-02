@@ -78,7 +78,7 @@ cp .env.example .env
 
 ```env
 # Cognito Forms API Configuration
-COGNITO_API_KEY=your_api_key_here
+COGNITO_FORMS_API_KEY=your_api_key_here
 COGNITO_ORG_NAME=your_organization_name
 
 # Tallyfy API Configuration

@@ -38,6 +38,7 @@ from shared.form_field_values import (
     extract_run_form_fields,
     reshape_assignee_values,
 )
+from shared.keys import trim_keys
 from shared.kickoff_fields import KickoffFieldCache
 from shared.missing_members import add_invite_switch, dry_run_is_set
 from shared.prerun_encoder import build_prerun_payload
@@ -59,6 +60,7 @@ class PipefyMigrationOrchestrator:
         """
         # Load environment variables
         load_dotenv()
+        trim_keys()
         
         self.config = self._load_config(config_path)
         self.start_time = datetime.utcnow()

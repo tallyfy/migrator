@@ -18,6 +18,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
+import dotenv.main
 import requests
 import yaml
 
@@ -291,6 +292,8 @@ def main():
     sys.path[0] = os.path.join(REPO_ROOT, vendor)
     send_everything_to(address)
     time.sleep = do_not_wait
+    # Only a .env of the test is read, and never the one of the person who runs the tests.
+    dotenv.main.find_dotenv = lambda: os.path.abspath('.env')
     sys.argv = ['main.py', *configuration(vendor, address), *switches]
     migrator = importlib.import_module('src.main')
     if os.getenv('PEOPLE'):

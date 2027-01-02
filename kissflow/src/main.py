@@ -776,6 +776,11 @@ def main():
     # Load configuration
     with open(args.config, 'r') as f:
         config = json.load(f)
+    for section, name in [('kissflow', 'access_key_id'), ('kissflow', 'access_key_secret'), ('tallyfy', 'api_token')]:
+        key = (config.get(section) or {}).get(name)
+        if not isinstance(key, str) or not key.strip():
+            sys.exit(f'{args.config}: "{name}" in "{section}" is missing, or it is not a text in quotes.')
+        config[section][name] = key.strip()
     
     # Override with command line arguments
     config['dry_run'] = args.dry_run or dry_run_is_set()

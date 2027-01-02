@@ -13,6 +13,8 @@ from datetime import datetime
 from typing import Dict, Any, List, Optional
 import time
 
+from dotenv import load_dotenv
+
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -31,6 +33,7 @@ from src.utils.logger_config import setup_logger
 # The repo root holds the shared package; the sys.path line above only adds the
 # surveymonkey vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from shared.keys import trim_keys
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
 from shared.missing_members import add_invite_switch, dry_run_is_set, one_per_person
 from shared.tallyfy_queries import refusal_reason
@@ -634,6 +637,8 @@ class SurveyMonkeyMigrator:
 
 def main():
     """Main entry point"""
+    load_dotenv()
+    trim_keys()
     parser = argparse.ArgumentParser(description='SurveyMonkey to Tallyfy migration')
     parser.add_argument('--dry-run', action='store_true', help='Preview without changing anything in Tallyfy')
     add_invite_switch(parser)

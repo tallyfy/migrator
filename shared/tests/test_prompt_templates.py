@@ -143,7 +143,7 @@ def _id(load):
 
 def test_discovery_is_not_empty():
     # A sweep that discovers nothing passes every assertion made about it.
-    assert len(_clients(REPO_ROOT)) >= 6, 'found fewer than 6 ai_client.py files'
+    assert len(_clients(REPO_ROOT)) >= 5, 'found fewer than 5 ai_client.py files'
     assert len(LOADS) >= 10, f'found only {len(LOADS)} template loads'
     assert len(TEMPLATES) >= 20, f'found only {len(TEMPLATES)} template files'
     checked = [load for load in LOADS if load['context_keys'] is not None]

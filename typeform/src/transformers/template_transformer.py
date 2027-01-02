@@ -4,7 +4,7 @@ Transforms Typeform forms to Tallyfy blueprints
 """
 
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -13,10 +13,9 @@ logger = logging.getLogger(__name__)
 class TemplateTransformer:
     """Transform Typeform forms to Tallyfy blueprints"""
     
-    def __init__(self, field_transformer, ai_client: Optional[Any] = None):
+    def __init__(self, field_transformer):
         """Initialize template transformer"""
         self.field_transformer = field_transformer
-        self.ai_client = ai_client
         logger.info("Typeform template transformer initialized")
     
     def transform(self, form: Dict[str, Any]) -> Dict[str, Any]:
@@ -56,31 +55,31 @@ class TemplateTransformer:
         return blueprint
     
     def with_grouped_questions(self, fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Typeform keeps questions inside a group and inside a matrix.
+        """Typeform keeps questions inside a group, a matrix and a contact question.
 
-        Those of a group come right after it. Those of a matrix come in its place, because each
-        one is a question with its own choices.
+        Those of a group come right after it. The others come in its place, because each one is a
+        question that is answered on its own.
         """
         in_one_row = []
         for field in fields:
-            if field.get('type') == 'matrix':
-                in_one_row += self._questions_of_matrix(field)
+            if field.get('type') in ('matrix', 'contact_info') and field.get('properties', {}).get('fields'):
+                in_one_row += self._questions_inside(field)
                 continue
             in_one_row.append(field)
             if field.get('type') == 'group':
                 in_one_row += self.with_grouped_questions(field.get('properties', {}).get('fields', []))
         return in_one_row
 
-    def _questions_of_matrix(self, matrix: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _questions_inside(self, parent: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Each question also gets what stands above all of them, and whether it needs an answer."""
-        properties = matrix.get('properties', {})
-        above = [matrix.get('title'), properties.get('description')]
+        properties = parent.get('properties', {})
+        above = [parent.get('title'), properties.get('description')]
         questions = []
         for question in properties.get('fields', []):
             own = question.get('properties', {})
             texts = filter(None, [*above, own.get('description')])
             questions.append({
-                'validations': matrix.get('validations', {}), **question,
+                'validations': parent.get('validations', {}), **question,
                 'properties': {**own, 'description': '\n'.join(texts)}})
         return questions
 
@@ -92,24 +91,7 @@ class TemplateTransformer:
         # Check for complex features
         has_logic = self._has_logic_jumps(form)
         has_payment = self._has_payment_fields(fields)
-        has_calculations = self._has_calculations(form)
         
-        # Use AI if available
-        if self.ai_client and self.ai_client.enabled:
-            context = {
-                'field_count': field_count,
-                'has_logic': has_logic,
-                'has_payment': has_payment,
-                'has_calculations': has_calculations,
-                'form_title': form.get('title', ''),
-                'vendor': 'typeform'
-            }
-            
-            result = self.ai_client.assess_form_complexity(context)
-            if result and result.get('confidence', 0) > 0.7:
-                return result.get('complexity', 'medium')
-        
-        # Fallback heuristics
         if field_count <= 15 and not has_logic and not has_payment:
             return 'simple'
         elif field_count <= 30 or has_logic:
@@ -219,20 +201,7 @@ class TemplateTransformer:
         """Create complex multi-step workflow"""
         fields = form.get('fields', [])
         
-        # Use AI to determine optimal grouping if available
-        if self.ai_client and self.ai_client.enabled:
-            field_groups = self.ai_client.determine_workflow_steps({
-                'fields': fields,
-                'form_title': form.get('title'),
-                'field_count': len(fields)
-            })
-            
-            if field_groups and field_groups.get('confidence', 0) > 0.7:
-                groups = field_groups.get('groups', [])
-            else:
-                groups = self._intelligent_field_grouping(fields)
-        else:
-            groups = self._intelligent_field_grouping(fields)
+        groups = self._intelligent_field_grouping(fields)
         
         blueprint = {
             'name': form.get('title', 'Untitled Form'),

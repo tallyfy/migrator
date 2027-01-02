@@ -31,6 +31,7 @@ from utils.checkpoint_manager import CheckpointManager
 from utils.validator import MigrationValidator
 from utils.error_handler import ErrorHandler
 from utils.logger_config import setup_logging
+from shared.keys import trim_keys
 from form_migrator_base import FormMigratorBase
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ class GoogleFormsMigrationOrchestrator(FormMigratorBase):
         
         # Load environment variables
         load_dotenv()
+        trim_keys()
         
         # Setup logging
         setup_logging()

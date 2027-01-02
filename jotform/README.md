@@ -78,7 +78,7 @@ cp .env.example .env
 ```env
 # Jotform API Configuration
 JOTFORM_API_KEY=your_api_key_here
-JOTFORM_API_BASE=https://api.jotform.com  # or eu-api.jotform.com, hipaa-api.jotform.com
+JOTFORM_BASE_URL=https://api.jotform.com  # or https://eu-api.jotform.com, https://hipaa-api.jotform.com
 
 # Tallyfy API Configuration
 TALLYFY_API_KEY=your_tallyfy_key_here

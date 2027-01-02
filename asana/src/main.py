@@ -756,9 +756,9 @@ def main():
     parser = argparse.ArgumentParser(description='Migrate from Asana to Tallyfy')
     
     # Required arguments
-    parser.add_argument('--asana-token', required=False, help='Asana Personal Access Token',
+    parser.add_argument('--asana-token', type=str.strip, required=False, help='Asana Personal Access Token',
                        default=os.getenv('ASANA_ACCESS_TOKEN'))
-    parser.add_argument('--tallyfy-token', required=False, help='Tallyfy API token',
+    parser.add_argument('--tallyfy-token', type=str.strip, required=False, help='Tallyfy API token',
                        default=os.getenv('TALLYFY_API_TOKEN'))
     parser.add_argument('--tallyfy-org', required=False, help='Tallyfy organization ID',
                        default=os.getenv('TALLYFY_ORG_ID'))

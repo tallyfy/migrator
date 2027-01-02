@@ -17,7 +17,7 @@ Transform your SurveyMonkey surveys with their multi-page structures and rich qu
 
 ### Key Benefits
 - AI-powered survey complexity analysis and intelligent splitting
-- Automatic conversion of large surveys (>20 questions) into multi-step workflows
+- Automatic conversion of large surveys into multi-step workflows
 - SurveyMonkey page structure preserved as workflow steps
 - Complete question type mapping with validation preservation
 - Each response to a short survey becomes a process, with its answers in the kick-off form
@@ -178,7 +178,7 @@ This migrator uses AI as a critical component for intelligent survey transformat
 
 1. **Survey Complexity Assessment**: Determines splitting strategy
    - Analyzes total question count, page count, logic complexity
-   - **<=15 questions without logic** -> Single kick-off form
+   - **<=15 questions on 1 or 2 pages without logic** -> Single kick-off form, and the AI isn't asked. A question that shows its choices in another order counts as logic
    - **16-30 questions or moderate logic** -> Page-based multi-step workflow
    - **>30 questions or complex skip logic** -> Complex workflow (5+ steps)
    - Groups related questions intelligently (demographics, ratings, etc.)

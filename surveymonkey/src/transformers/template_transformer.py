@@ -69,6 +69,10 @@ class TemplateTransformer:
         has_matrix = any(q.get('family') == 'matrix' for q in all_questions)
         has_ranking = any(q.get('family') == 'ranking' for q in all_questions)
 
+        # A short survey stays whole. Only then can its responses become processes.
+        if question_count <= 15 and page_count <= 2 and not has_logic:
+            return 'simple'
+
         # Use AI if available
         if self.ai_client and self.ai_client.enabled:
             context = {
@@ -87,9 +91,7 @@ class TemplateTransformer:
                 return result.get('complexity', 'medium')
 
         # Fallback heuristics
-        if question_count <= 15 and page_count <= 2 and not has_logic:
-            return 'simple'
-        elif question_count <= 30 or (page_count <= 5 and not has_logic):
+        if question_count <= 30 or (page_count <= 5 and not has_logic):
             return 'medium'
         else:
             return 'complex'

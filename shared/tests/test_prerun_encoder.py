@@ -82,11 +82,11 @@ class TestDropdownAndRadioAsymmetry:
     @pytest.mark.parametrize('field_type, value, encoded', [
         ('dropdown', '2', None), ('dropdown', 2, None), ('dropdown', 4, {'id': 2, 'text': '4'}), ('dropdown', ' 4 ', {'id': 2, 'text': '4'}),
         ('radio', '2', '2'), ('radio', ' 4', '4'), ('multiselect', ['2', '4 '], [{'id': 2, 'text': '4', 'selected': True}]),
-        ('dropdown', '6', {'id': 3, 'text': '6'}),
+        ('dropdown', '6', {'id': 3, 'text': '6'}), ('dropdown', '8', {'id': 5, 'text': '8 '}),
     ])
     def test_only_the_text_of_an_option_counts(self, field_type, value, encoded):
         """The id is a number of Tallyfy. Two options can have one text, and then it is the first."""
-        options = [{'id': number, 'text': text} for number, text in enumerate(['3', '4', '6', '6'], 1)]
+        options = [{'id': number, 'text': text} for number, text in enumerate(['3', '4', '6', '6', '8 '], 1)]
         assert encode_field_value(value, capture(field_type, options=options)) == encoded
 
     def test_dropdown_unmatched_value_is_omitted(self):
