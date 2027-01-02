@@ -24,7 +24,7 @@ TESTS = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(TESTS))
 sys.path[:0] = [TESTS, REPO_ROOT]
 from run_migrator import ORG, SOURCES
-from test_create_template import refused_fields, refused_step, refused_template
+from test_create_template import refused_answers, refused_fields, refused_step, refused_template
 from shared.missing_members import MissingMembers
 
 MIGRATORS = sorted(SOURCES)
@@ -49,7 +49,7 @@ class Tallyfy(BaseHTTPRequestHandler):
             f'{INSIDE}/users/invite': self._invite,
             f'{INSIDE}/guests': lambda body: (201, {'data': {'id': 1}}),
             f'{INSIDE}/checklists': self._create_template,
-            f'{INSIDE}/runs': lambda body: self.server.refusal or (201, {'data': {'id': 'r1'}}),
+            f'{INSIDE}/runs': self._start_process,
             f'{INSIDE}/checklists/c1/steps': self._create_step,
             f'{INSIDE}/checklists/c1/steps/s1/captures': self._create_field,
             f'{INSIDE}/checklists/query': self._nothing,
@@ -73,6 +73,12 @@ class Tallyfy(BaseHTTPRequestHandler):
         if errors:
             return 422, {'message': 'The given data was invalid.', 'errors': errors}
         return 201, {'data': {'id': 's1'}}
+
+    def _start_process(self, body):
+        errors = refused_answers((self.server.template or {}).get('prerun', []), body.get('prerun') or {})
+        if errors:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
+        return self.server.refusal or (201, {'data': {'id': 'r1'}})
 
     def _create_field(self, body):
         errors = refused_fields('capture', [body])

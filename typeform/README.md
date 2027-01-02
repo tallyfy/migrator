@@ -150,7 +150,7 @@ python3 src/main.py --invite-missing-members
 
 ### Parts that don't reach Tallyfy
 
-Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the logic jumps, the text of a statement and the rows of a matrix. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the logic jumps and the text of a statement. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
 ## 🤖 AI-Powered Features
 
@@ -291,7 +291,7 @@ TYPEFORM_TO_TALLYFY_FIELD_MAP = {
     'payment': 'text',  # Store payment reference only
     'group': None,  # Section header, not a field
     'statement': 'information',  # Informational text
-    'matrix': 'table',  # Convert to table field
+    'matrix': 'radio',  # One field for each of its questions
     'ranking': 'multiselect',  # With ordering preserved
 }
 
@@ -538,7 +538,7 @@ def process_large_form_library(workspace_id):
 | **rating** | text | Star rating as number | ✅ |
 | **nps** | text | 0-10 scale | ✅ |
 | **ranking** | textarea | As ordered list text | ⚠️ |
-| **matrix** | table | Limited support | ⚠️ |
+| **matrix** | radio or multiselect | One field for each question | ✅ |
 | **date** | date | Direct mapping | ✅ |
 | **file_upload** | file | Size limits apply | ✅ |
 | **payment** | Not supported | External payment required | ❌ |

@@ -332,13 +332,13 @@ class TypeformMigrator:
                         for field in (blueprint.get('kickoff_form') or {}).get('fields', [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     result = self.tallyfy.create_checklist(
                         name=blueprint['name'],
                         description=blueprint.get('description', ''),
                         steps=blueprint.get('steps'),
                         prerun=kickoff_fields or None,
                     )
-                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     if result:
                         template_mapping[form_id] = result['id']

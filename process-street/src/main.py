@@ -425,7 +425,7 @@ class MigrationOrchestrator:
                         self._store_field_label(capture)
 
                 # Now, because the next lines take the fields out of the steps.
-                not_sent = left_out(tallyfy_checklist, steps, template_captures)
+                self.left_out += left_out(tallyfy_checklist, steps, template_captures)
 
                 # Create checklist in Tallyfy
                 created_checklist = self.tallyfy_client.create_checklist(tallyfy_checklist)
@@ -455,7 +455,6 @@ class MigrationOrchestrator:
                                 )
 
                 successful += 1
-                self.left_out += not_sent
                 logger.debug(f"Created template: {tallyfy_checklist.get('title', 'Untitled')}")
                 
             except Exception as e:

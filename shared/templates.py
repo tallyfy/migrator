@@ -22,30 +22,39 @@ logger = logging.getLogger(__name__)
 
 LONGEST_TITLE = 250
 LONGEST_STEP_TITLE = 600
-STEP_TYPES = ('task', 'approval', 'expiring', 'email', 'expiring_email')
+# Tallyfy has an expiring_email too. It goes out with nobody looking at it, so no migrator sends one.
+STEP_TYPES = ('task', 'approval', 'expiring', 'email')
 # What else the transformers call a step that is a task in Tallyfy.
 PLAIN_TASKS = (None, 'form', 'group', 'normal')
 # Where a transformer puts the form fields of a step, and the kick-off fields of a template.
 FIELD_KEYS = ('form_fields', 'fields', 'field')
 KICKOFF_KEYS = ('prerun', 'kick_off_form', 'kickoff_form', 'field')
 # What a template sends, and what goes to Tallyfy after it.
-TEMPLATE_KEYS = ('name', 'title', 'description', 'summary', 'icon', 'is_public', 'steps', *KICKOFF_KEYS)
-# What the migrators note for themselves, at each level. Nobody misses it in Tallyfy.
-BOOKKEEPING = frozenset({
-    'id', 'order', 'position', 'metadata', 'vendor_metadata', 'external_ref', 'external_source', 'external_type',
-    'alias', 'status', 'is_template', 'version', 'created_at', 'updated_at', 'created_by', 'organization_id',
-    'migrated_at', 'bpmn_ref', 'bpmn_source', 'pipefy_metadata', 'phase_metadata',
-})
+TEMPLATE_KEYS = ('name', 'title', 'description', 'summary', 'icon', 'steps', *KICKOFF_KEYS)
+# Public often means the whole company in the source.
+WAS_PUBLIC = (
+    'The template was public in the source. In Tallyfy, everybody on the internet can read a public '
+    'template, so it is not public now. You can change that in Tallyfy.')
+# What the migrators note for themselves. Nobody misses it in Tallyfy.
+NOTES = frozenset({'metadata', 'vendor_metadata', 'pipefy_metadata', 'phase_metadata', 'alias'})
+# The same of a template, a step or a field. Deeper down, such as in a rule, these words come from the source.
+BOOKKEEPING = NOTES | {
+    'id', 'order', 'position', 'external_ref', 'external_source', 'external_type', 'is_template', 'version', 'created_at',
+    'updated_at', 'created_by', 'organization_id', 'migrated_at', 'bpmn_ref', 'bpmn_source',
+}
+# The headers and the secret of a webhook can open somebody's account, and the log is no place for them.
+SECRETS = ('headers', 'secret', 'password', 'token')
+NOT_SHOWN = 'It is not shown here, because it can hold a password.'
 # What a transformer writes when the source says nothing about it.
-UNSAID = ('process_owner', 'assigned_member', 'always_visible')
+UNSAID = ('process_owner', 'assigned_member', 'always_visible', 'active')
 # Everybody can do this in Tallyfy, so it is only worth a word when the source forbids it.
 ALWAYS_ON = frozenset({
     'allow_comments', 'allow_attachments', 'auto_save', 'save_draft', 'validation_on_submit', 'is_editable',
     'allow_decimals', 'allow_add_rows', 'allow_delete_rows', 'is_required', 'sequential', 'show_in_summary',
     'notify_on_complete',
 })
-# Where the number 0 says something.
-LIMITS = ('default_value', 'min', 'max', 'min_value', 'max_value')
+# Where the number 0 says something, and isn't only what a transformer writes.
+LIMITS = ('default_value', 'value', 'min', 'max', 'min_value', 'max_value')
 
 # How often a request goes out when Tallyfy gets too many, and the seconds between two tries.
 TRIES = 5
@@ -62,7 +71,7 @@ def post_template(send: Send, template: Dict[str, Any]) -> Dict[str, Any]:
     title = (template.get('title') or '').strip() or 'Untitled'
     return _post(send, '/checklists', {
         'summary': template.get('description'),
-        **{key: template[key] for key in ('summary', 'icon', 'is_public', 'prerun') if key in template},
+        **{key: template[key] for key in ('summary', 'icon', 'prerun') if key in template},
         'type': 'procedure',
         'title': title[:LONGEST_TITLE],
     })['data']
@@ -124,6 +133,8 @@ def left_out(template: Dict[str, Any], steps: List[Dict[str, Any]],
     """
     name = template.get('name') or template.get('title') or ''
     rest = {key: value for key, value in template.items() if key not in TEMPLATE_KEYS}
+    if rest.get('is_public'):
+        rest['is_public'] = WAS_PUBLIC
     found = [('', '', {**rest, 'title': name if len(name) > LONGEST_TITLE else None})]
     found += [('', *_rest_of_field(field)) for field in fields]
     for step in _in_one_row(steps):
@@ -174,17 +185,24 @@ def _rest_of_field(field: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     return body['label'], rest
 
 
-def _content(value: Any) -> Any:
-    """The value without its empty parts, and without what only the migrator needs."""
+def _content(value: Any, inside: bool = False) -> Any:
+    """The value without its empty parts, and without what only the migrator needs.
+
+    ``inside`` is true for what stands inside a part of a template, a step or a field.
+    """
     if isinstance(value, dict):
-        kept = {key: _content(part) for key, part in value.items() if key not in BOOKKEEPING}
-        return {key: part for key, part in kept.items() if _says_something(key, part)}
+        kept = {key: _content(part, True) for key, part in value.items() if key not in (NOTES if inside else BOOKKEEPING)}
+        return {
+            key: NOT_SHOWN if key in SECRETS else part
+            for key, part in kept.items() if _says_something(key, part, inside)}
     if isinstance(value, (list, tuple)):
-        return [part for part in map(_content, value) if part]
+        return [part for part in (_content(part, True) for part in value) if part not in (None, '', [], {})]
     return None if value in UNSAID else value
 
 
-def _says_something(key: str, part: Any) -> bool:
+def _says_something(key: str, part: Any, inside: bool) -> bool:
     if part is False:
-        return key in ALWAYS_ON
-    return key in LIMITS and part == 0 or key not in ALWAYS_ON and bool(part)
+        return key == 'value' or key in ALWAYS_ON
+    if part == 0:
+        return inside or key in LIMITS
+    return key not in ALWAYS_ON and bool(part)

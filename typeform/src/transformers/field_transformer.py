@@ -34,8 +34,8 @@ class FieldTransformer:
             'website': 'text',
             'phone_number': 'text',
             'payment': 'text',
-            'matrix': 'table',
             'ranking': 'multiselect',
+            'matrix': None,  # Skip it, each of its questions is a field
             'group': None,  # Skip group items
             'statement': None  # Skip statement items
         }
@@ -47,7 +47,7 @@ class FieldTransformer:
         field_type = field.get('type', 'short_text')
         
         # Skip non-field items
-        if field_type in ['group', 'statement', 'welcome_screen', 'thankyou_screen']:
+        if field_type in ['group', 'matrix', 'statement', 'welcome_screen', 'thankyou_screen']:
             return None
         
         tallyfy_type = self.type_map.get(field_type, 'text')
@@ -108,15 +108,6 @@ class FieldTransformer:
                 if left_label or right_label:
                     tallyfy_field['guidance'] = f"{left_label} ← → {right_label}"
         
-        # Handle matrix
-        if field_type == 'matrix':
-            tallyfy_field['type'] = 'table'
-            rows = field.get('properties', {}).get('rows', [])
-            columns = field.get('properties', {}).get('columns', [])
-            
-            tallyfy_field['rows'] = [r.get('label', '') for r in rows]
-            tallyfy_field['columns'] = [c.get('label', '') for c in columns]
-        
         # Handle ranking
         if field_type == 'ranking':
             choices = field.get('properties', {}).get('choices', [])
@@ -173,8 +164,6 @@ class FieldTransformer:
                 rules.append(f"max:{max_length}")
             elif field_type == 'short_text':
                 rules.append('max:255')
-            else:
-                rules.append('max:6000')
         
         # Required validation
         if validations.get('required'):
@@ -216,7 +205,7 @@ class FieldTransformer:
         
         if field_type == 'matrix':
             complexity['complexity'] = 'medium'
-            complexity['issues'].append('Matrix to table transformation')
+            complexity['issues'].append('Each question of the matrix becomes a field')
         
         if field.get('properties', {}).get('randomize'):
             complexity['issues'].append('Choice randomization not supported')

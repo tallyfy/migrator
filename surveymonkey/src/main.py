@@ -376,13 +376,13 @@ class SurveyMonkeyMigrator:
                         for field in (blueprint.get('kickoff_form') or {}).get('fields', [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     result = self.tallyfy.create_checklist(
                         blueprint['name'],
                         blueprint.get('description', ''),
                         blueprint.get('steps'),
                         prerun=kickoff_fields or None
                     )
-                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
 
                     if result:
                         template_mapping[survey_id] = result.get('id', '')

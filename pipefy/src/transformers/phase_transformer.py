@@ -416,35 +416,21 @@ class PhaseToStepTransformer:
         
         return permissions
     
-    def _calculate_sla_minutes(self, time_value: Optional[int], time_unit: Optional[str]) -> Optional[int]:
+    def _calculate_sla_minutes(self, time_value: Optional[int], unit_in_seconds: Optional[int]) -> Optional[int]:
         """
         Calculate SLA in minutes from Pipefy expiration settings
         
         Args:
             time_value: Numeric time value
-            time_unit: Time unit (hours, days, months)
+            unit_in_seconds: 60 for minutes, 3600 for hours, 86400 for days
             
         Returns:
             SLA in minutes
         """
-        if not time_value or not time_unit:
+        if not time_value or not unit_in_seconds:
             return None
         
-        unit_multipliers = {
-            'minutes': 1,
-            'minute': 1,
-            'hours': 60,
-            'hour': 60,
-            'days': 60 * 24,
-            'day': 60 * 24,
-            'weeks': 60 * 24 * 7,
-            'week': 60 * 24 * 7,
-            'months': 60 * 24 * 30,
-            'month': 60 * 24 * 30
-        }
-        
-        multiplier = unit_multipliers.get(time_unit.lower(), 60)
-        return int(time_value * multiplier)
+        return time_value * unit_in_seconds // 60
     
     def _map_icon(self, pipefy_icon: Optional[str]) -> str:
         """

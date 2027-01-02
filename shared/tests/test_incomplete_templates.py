@@ -59,8 +59,8 @@ QUESTIONS = {
     ]),
     'typeform': (LONG_FORM, 'forms_migrated', [
         ('Section 1', [
-            ('email 0', ['email']), ('number 1', ['numeric']), ('website 2', ['url']), ('phone_number 3', None), ('date 4', None),
-            ('long_text 5', ['max:6000']), *((f'short_text {number}', ['max:255']) for number in range(6, 10))]),
+            ('email 0', None), ('number 1', ['numeric']), ('website 2', ['url']), ('phone_number 3', None), ('date 4', None),
+            ('long_text 5', None), *((f'short_text {number}', ['max:255']) for number in range(6, 10))]),
         ('Section 2', [(f'short_text {number}', ['max:255']) for number in range(10, 16)]),
     ]),
 }

@@ -388,13 +388,13 @@ class MondayMigrator:
                             field for field in (blueprint.get('kick_off_form') or [])
                             if field
                         ]
+                        self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                         created_blueprint = self.tallyfy.create_blueprint(
                             name=blueprint['name'],
                             description=blueprint.get('description', ''),
                             steps=blueprint.get('steps'),
                             prerun=kickoff_fields or None,
                         )
-                        self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                         
                         # Map board to blueprint
                         self.id_mapper.add_mapping(
@@ -700,7 +700,7 @@ class MondayMigrator:
         # Check column types
         for column in board.get('columns', []):
             col_type = column.get('type')
-            if col_type in ['formula', 'mirror', 'board-relation', 'dependency']:
+            if col_type in ['formula', 'mirror', 'board_relation', 'dependency']:
                 complexity_score += 5
             elif col_type in ['timeline', 'location', 'world_clock']:
                 complexity_score += 3

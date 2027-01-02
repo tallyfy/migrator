@@ -273,7 +273,7 @@ Note: This tool can migrate ~20-30%% of BPMN patterns automatically.
     parser.add_argument(
         '--public',
         action='store_true',
-        help='Make template public'
+        help='Make template public, so that everybody on the internet can read it'
     )
     
     parser.add_argument(

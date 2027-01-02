@@ -152,7 +152,7 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 ### Parts that don't reach Tallyfy
 
-Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the tags of a board, and with a Kanban view the columns that no step shows. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so. After a run that stopped midway, the report has only the boards of the last run.
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the tags of a board, and with a Kanban view the columns that no step shows. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so. After a run that stopped midway, the report has only the boards of the last run.
 
 ### A template without all of its steps
 
@@ -247,7 +247,7 @@ query($board_id: [Int!], $limit: Int!, $cursor: String) {
 MONDAY_TO_TALLYFY_FIELD_MAP = {
     # Text fields
     'text': 'text',
-    'long-text': 'textarea',
+    'long_text': 'textarea',
     'name': 'text',  # Item name column
     
     # Number fields
@@ -286,7 +286,7 @@ MONDAY_TO_TALLYFY_FIELD_MAP = {
     
     # Complex types (special handling)
     'file': 'file',
-    'board-relation': 'text',  # Store board link
+    'board_relation': 'text',  # Store board link
     'dependency': 'text',  # Store dependency info
     'mirror': 'text',  # Store mirrored value
     'connect-boards': 'text',  # Store connection

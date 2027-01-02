@@ -33,7 +33,7 @@ The validation rules both paths share (``CaptureRequestValidator::addCapturesRul
     columns.*.id    required, integer
     columns.*.label required, string
     position    integer
-    field_validation    a LIST of rules, each one of ``ANSWER_RULE``
+    field_validation    a LIST of rules, each one of ``ANSWER_RULE``, for a ``text`` only
 
 The migrator's own ``FieldTransformer`` emits a different shape -- ``type``
 rather than ``field_type``, ``select`` rather than ``dropdown``, and options
@@ -43,7 +43,7 @@ that transformer untouched while still producing a payload the API accepts.
 
 import logging
 import re
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -78,8 +78,11 @@ CAPTURE_KEYS = frozenset({
 #: Field types for which api-v2 makes ``options`` mandatory.
 OPTION_BEARING_FIELD_TYPES = frozenset({'radio', 'dropdown', 'multiselect'})
 
-#: What is read of an option. The transformers write more, such as its colour.
-OPTION_KEYS = ('id', 'text', 'label', 'name', 'value', 'description')
+#: What is read of an option, and its place. The transformers write more, such as its colour.
+OPTION_KEYS = ('id', 'text', 'label', 'name', 'value', 'description', 'order', 'position')
+
+#: The same for a column. In Tallyfy each column takes any text, and has the width that fits.
+COLUMN_KEYS = ('id', 'label', 'text', 'name', 'width')
 
 #: The rules for an answer that Tallyfy takes in ``field_validation``. ``required`` isn't one
 #: of them, because a field has a key of its own for it.
@@ -216,6 +219,17 @@ def _normalize_options(raw_options: Any) -> List[Dict[str, Any]]:
     return normalized
 
 
+def _more_about(entries: Any, name_of: Callable, keys: Tuple[str, ...]) -> Dict[Any, Dict[str, Any]]:
+    """What the transformer wrote of each option or column, and nobody reads."""
+    return {
+        name_of(entry): {key: value for key, value in entry.items() if key not in keys and (key, value) != ('type', 'text')}
+        for entry in entries or [] if isinstance(entry, dict)}
+
+
+def _column_label(column: Dict[str, Any]) -> Any:
+    return column.get('label', column.get('text', column.get('name')))
+
+
 def _normalize_columns(raw_columns: Any) -> List[Dict[str, Any]]:
     normalized: List[Dict[str, Any]] = []
     if not isinstance(raw_columns, Iterable) or isinstance(raw_columns, (str, bytes, dict)):
@@ -226,7 +240,7 @@ def _normalize_columns(raw_columns: Any) -> List[Dict[str, Any]]:
 
     for index, column in enumerate(raw_columns, start=1):
         if isinstance(column, dict):
-            label = column.get('label', column.get('text', column.get('name')))
+            label = _column_label(column)
             raw_id = column.get('id')
         else:
             label = column
@@ -250,6 +264,18 @@ def _normalize_columns(raw_columns: Any) -> List[Dict[str, Any]]:
     _fill_generated_ids(normalized, needs_generated_id, taken_ids)
 
     return normalized
+
+
+def _answer_rules(rules: List[str], field_type: str) -> List[str]:
+    """The rules that Tallyfy follows, in the order in which its app reads them.
+
+    These are the kind of the answer, its minimum and its maximum. The app reads them by their
+    place, so a kind with only one limit would stop the form. Only a short text has rules.
+    """
+    known = [rule for rule in rules if field_type == 'text' and ANSWER_RULE.fullmatch(rule)]
+    kind = [rule for rule in known if ':' not in rule][:1]
+    limits = [rule for limit in ('min:', 'max:') for rule in [r for r in known if r.startswith(limit)][:1]]
+    return [*(kind or ['string']), *limits] if len(limits) == 2 else kind or limits
 
 
 def normalize_capture(capture: Dict[str, Any], position: Optional[int] = None) -> Dict[str, Any]:
@@ -323,8 +349,8 @@ def read_capture(capture: Dict[str, Any], position: Optional[int] = None) -> Tup
     normalized['required'] = bool(normalized.get('required', is_required))
 
     # The transformers write the rules for an answer in one text, such as "email|required".
-    # A rule that Tallyfy doesn't take stays under ``validation``, for the report. The field
-    # itself says that it is required, or a date.
+    # A rule that Tallyfy doesn't follow stays under ``validation``, for the report. The field
+    # itself says that it is required, a date or an email.
     rules = normalized.pop('field_validation', None) or normalized.pop('validation', None) or []
     if isinstance(rules, str):
         rules = rules.split('|')
@@ -333,12 +359,12 @@ def read_capture(capture: Dict[str, Any], position: Optional[int] = None) -> Tup
         normalized['validation'], rules = {key: rule for key, rule in rules.items() if key != 'type'}, []
     if raw_type == 'number':
         rules = list(dict.fromkeys(['numeric', *rules]))
-    known = [rule for rule in rules if ANSWER_RULE.fullmatch(rule)]
-    unknown = [rule for rule in rules if rule not in [*known, 'required', 'date']]
-    if known:
-        normalized['field_validation'] = known
-    if unknown:
-        normalized['validation'] = unknown
+    sent = _answer_rules(rules, field_type)
+    not_sent = [rule for rule in rules if rule not in [*sent, 'required', field_type]]
+    if sent:
+        normalized['field_validation'] = sent
+    if not_sent:
+        normalized['validation'] = not_sent
 
     # Options may arrive nested under ``config``.
     config = normalized.get('config')
@@ -363,9 +389,7 @@ def read_capture(capture: Dict[str, Any], position: Optional[int] = None) -> Tup
         if field_type == 'radio' and len(options) < 2:
             normalized['field_type'] = 'dropdown'  # Tallyfy refuses a radio with one option.
         normalized['options'] = options
-        normalized['more_about_options'] = {
-            _option_text(option): {key: value for key, value in option.items() if key not in OPTION_KEYS}
-            for option in raw_options or [] if isinstance(option, dict)}
+        normalized['more_about_options'] = _more_about(raw_options, _option_text, OPTION_KEYS)
     elif raw_options is not None:
         normalized.pop('options', None)
         normalized['unused_options'] = raw_options
@@ -376,6 +400,7 @@ def read_capture(capture: Dict[str, Any], position: Optional[int] = None) -> Tup
             columns = [{'id': 1, 'label': str(normalized['label'])}]
             normalized['made_up_columns'] = [str(normalized['label'])]
         normalized['columns'] = columns
+        normalized['more_about_columns'] = _more_about(raw_columns, _column_label, COLUMN_KEYS)
     elif raw_columns is not None:
         normalized.pop('columns', None)
         normalized['unused_columns'] = raw_columns

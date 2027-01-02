@@ -50,7 +50,7 @@ class FieldTransformer:
             'ranking': 'textarea',      # Serialized as ordered text
 
             # Demographic
-            'demographic': 'text',      # Multiple fields generated
+            'demographic': 'text',      # Several boxes become one textarea
 
             # DateTime
             'datetime': 'date',
@@ -122,27 +122,34 @@ class FieldTransformer:
             }
         }
 
+        answers = question.get('answers') or {}
+        other = answers.get('other') or {}
+        if isinstance(other, list):  # SurveyMonkey's API reference shows it in a list
+            other = other[0]
+
         # Handle choice-based questions (single_choice, multiple_choice, dropdown)
         if family in ['single_choice', 'multiple_choice', 'dropdown', 'image_choice']:
-            answers = question.get('answers', {})
             choices = answers.get('choices', []) or answers.get('rows', [])
             tallyfy_field['options'] = self._transform_choices(choices)
 
             # Handle "other" option
-            other = answers.get('other', {})
-            if other and other.get('is_answer_choice'):
+            if other.get('is_answer_choice'):
                 tallyfy_field['options'].append({
                     'value': 'other',
                     'label': other.get('text', 'Other')
                 })
-            elif other:
-                tallyfy_field['comment_field'] = other.get('text')
+                other = {}
+
+        # Tallyfy has no place for a comment beside the answer, for the look of a question or
+        # for its sorting, so the report names them
+        tallyfy_field['comment_field'] = other.get('text')
+        tallyfy_field['display_options'] = question.get('display_options')
+        tallyfy_field['sorting'] = question.get('sorting')
 
         # Handle matrix questions
         if family == 'matrix':
-            answers = question.get('answers', {})
             rows = answers.get('rows', [])
-            choices = answers.get('choices', [])
+            choices = answers.get('choices') or answers.get('cols') or []
 
             tallyfy_field['guidance'] = self._format_matrix_help(rows, choices)
             tallyfy_field['metadata']['matrix_rows'] = len(rows)
@@ -150,21 +157,12 @@ class FieldTransformer:
 
         # Handle ranking questions
         if family == 'ranking':
-            answers = question.get('answers', {})
             choices = answers.get('choices', [])
             tallyfy_field['guidance'] = 'Rank the following items in order of preference:\n' + \
                 '\n'.join(f"- {c.get('text', '')}" for c in choices)
 
-        # Handle demographic questions (generate multiple sub-fields)
-        if family == 'demographic':
-            tallyfy_field['metadata']['is_demographic'] = True
-            sub_fields = self._get_demographic_sub_fields(question)
-            tallyfy_field['metadata']['sub_fields'] = sub_fields
-            tallyfy_field['guidance'] = 'Please give: ' + ', '.join(field['name'] for field in sub_fields)
-
         # Handle slider / star rating
         if family == 'slider':
-            answers = question.get('answers', {})
             tallyfy_field['guidance'] = f"Scale: {answers.get('min', 0)} to {answers.get('max', 100)}"
 
         # Handle datetime
@@ -172,8 +170,13 @@ class FieldTransformer:
             if subtype == 'both':
                 tallyfy_field['guidance'] = 'Enter date and time'
 
-        # Tallyfy can't shuffle the choices, so the report names it
-        tallyfy_field['sorting'] = question.get('sorting')
+        # One field takes what somebody writes into all the boxes, so the text below it names them
+        boxes = self._name_boxes(answers) if family in ['open_ended', 'demographic', 'datetime'] else []
+        if boxes:
+            above = tallyfy_field.get('guidance', 'Please give:')
+            tallyfy_field['guidance'] = '\n'.join([above, *boxes])
+        if len(boxes) > 1:
+            tallyfy_field['type'] = 'textarea'
 
         # Add validation rules
         tallyfy_field['validation'] = self._get_validation(family, subtype, question)
@@ -212,29 +215,29 @@ class FieldTransformer:
         """Format matrix question as help text for textarea"""
         lines = ['Matrix question - please provide answers for each row:']
         row_labels = [r.get('text', f'Row {i+1}') for i, r in enumerate(rows)]
-        col_labels = [c.get('text', f'Column {i+1}') for i, c in enumerate(choices)]
+        col_labels = []
+        for i, c in enumerate(choices):
+            label = c.get('text') or f'Column {i+1}'
+            # Each column of a menu has choices of its own
+            if c.get('choices'):
+                label += f" ({', '.join(choice.get('text', '') for choice in c['choices'])})"
+            col_labels.append(label)
 
-        lines.append(f"Columns: {', '.join(col_labels)}")
+        if col_labels:
+            lines.append(f"Columns: {', '.join(col_labels)}")
         for label in row_labels:
             lines.append(f"- {label}: [your answer]")
 
         return '\n'.join(lines)
 
-    def _get_demographic_sub_fields(self, question: Dict[str, Any]) -> List[Dict[str, str]]:
-        """Get sub-fields for demographic question"""
-        answers = question.get('answers', {})
-        rows = answers.get('rows', [])
-
-        sub_fields = []
-        for row in rows:
-            row_type = row.get('type', 'text')
-            sub_fields.append({
-                'name': row.get('text', 'Field'),
-                'type': 'text',
-                'original_type': row_type
-            })
-
-        return sub_fields
+    def _name_boxes(self, answers: Dict[str, Any]) -> List[str]:
+        """Name the boxes of one question, without those that are switched off"""
+        names = []
+        for box in answers.get('rows') or answers.get('choices') or []:
+            name = box.get('text') or box.get('type')
+            if name and box.get('visible', True):
+                names.append(f"- {name}{' (required)' if box.get('required') else ''}")
+        return names
 
     def _get_validation(self, family: str, subtype: str,
                        question: Dict[str, Any]) -> Optional[str]:
@@ -244,11 +247,11 @@ class FieldTransformer:
         # Type-specific validation
         if family == 'open_ended':
             validation = question.get('validation') or {}
-            if subtype == 'numerical' or validation.get('type') == 'integer':
+            if subtype == 'numerical' or validation.get('type') in ('integer', 'decimal'):
                 rules.append('numeric')
             elif validation.get('type') == 'email':
                 rules.append('email')
-            for limit in ('min', 'max'):
+            for limit in ('min', 'max', 'sum'):
                 value = validation.get(limit, validation.get(f'{limit}_length'))
                 if value not in (None, ''):
                     rules.append(f'{limit}:{value}')
@@ -308,7 +311,7 @@ class FieldTransformer:
 
         if family == 'demographic':
             complexity['complexity'] = 'medium'
-            complexity['issues'].append('Demographic split into multiple text fields')
+            complexity['issues'].append('Several boxes become one text field')
 
         if family == 'file_upload':
             complexity['complexity'] = 'medium'

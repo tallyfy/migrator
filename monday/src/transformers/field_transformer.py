@@ -16,7 +16,7 @@ class FieldTransformer:
     COLUMN_TYPE_MAP = {
         # Basic types
         "text": 'text',
-        'long-text': 'textarea',
+        'long_text': 'textarea',
         'numbers': "text",
         "checkbox": 'radio',  # Yes/No
         'date': 'date',
@@ -58,7 +58,7 @@ class FieldTransformer:
         'color': 'dropdown',
         
         # Connect and complex types
-        'board-relation': 'dropdown',  # Connect boards
+        'board_relation': 'text',  # Connect boards
         'subtasks': 'multiselect',  # Sub-items list
         'doc': 'text',  # WorkDoc link
         'button': 'text',  # Action button (document action)
@@ -155,11 +155,9 @@ class FieldTransformer:
             tallyfy_field['description'] = f"Calculated: {tallyfy_field['description']}"
             
         elif column_type == 'mirror':
-            # Mirror fields reference other boards
+            # Tallyfy can't read another board, so the report names it
             tallyfy_field['readonly'] = True
-            source_board = settings.get('boardIds', [None])[0]
-            source_column = settings.get('linkedColumnId')
-            tallyfy_field['description'] = f"Mirrored from board {source_board}, column {source_column}"
+            tallyfy_field['other_board'] = settings
             
         elif column_type == 'dependency':
             # Dependencies become dropdown of item references
@@ -168,10 +166,8 @@ class FieldTransformer:
         elif column_type == 'country':
             tallyfy_field['options'] = self._get_country_options()
             
-        elif column_type == 'board-relation':
-            # Connect boards becomes reference field
-            connected_board = settings.get('boardIds', [None])[0]
-            tallyfy_field['description'] = f"Connected to board: {connected_board}"
+        elif column_type == 'board_relation':
+            tallyfy_field['other_board'] = settings
             
         elif column_type == 'auto_number':
             tallyfy_field['readonly'] = True
@@ -222,7 +218,7 @@ class FieldTransformer:
                 pass
         
         # Transform based on column type
-        if column_type == "text" or column_type == 'long-text':
+        if column_type == "text" or column_type == 'long_text':
             return text
             
         elif column_type == 'numbers':
@@ -303,7 +299,7 @@ class FieldTransformer:
                 return address
             return text
             
-        elif column_type == 'board-relation':
+        elif column_type == 'board_relation':
             if isinstance(value, dict):
                 linked_items = value.get('linkedPulseIds', [])
                 return linked_items

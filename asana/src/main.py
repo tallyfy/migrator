@@ -612,13 +612,13 @@ class AsanaMigrationOrchestrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created_blueprint = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
-                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     # Save mapping
                     self.id_mapper.add_project_mapping(

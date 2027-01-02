@@ -448,7 +448,7 @@ class PipefyMigrationOrchestrator:
                     )
 
                 # Now, because the next lines take the fields out of the steps.
-                not_sent = left_out(checklist_data, steps, template_captures)
+                self.left_out += left_out(checklist_data, steps, template_captures)
 
                 # Create checklist in Tallyfy
                 created_checklist = self.tallyfy_client.create_checklist(checklist_data)
@@ -500,7 +500,6 @@ class PipefyMigrationOrchestrator:
                                 )
 
                 successful += 1
-                self.left_out += not_sent
                 logger.debug(f"Created checklist: {checklist_data.get('title')}")
                 
             except Exception as e:

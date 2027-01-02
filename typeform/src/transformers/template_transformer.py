@@ -56,13 +56,33 @@ class TemplateTransformer:
         return blueprint
     
     def _with_grouped_questions(self, fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """The questions of a group come right after it. Typeform keeps them inside the group."""
+        """Typeform keeps questions inside a group and inside a matrix.
+
+        Those of a group come right after it. Those of a matrix come in its place, because each
+        one is a question with its own choices.
+        """
         in_one_row = []
         for field in fields:
+            if field.get('type') == 'matrix':
+                in_one_row += self._questions_of_matrix(field)
+                continue
             in_one_row.append(field)
             if field.get('type') == 'group':
                 in_one_row += self._with_grouped_questions(field.get('properties', {}).get('fields', []))
         return in_one_row
+
+    def _questions_of_matrix(self, matrix: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Each question also gets what stands above all of them, and whether it needs an answer."""
+        properties = matrix.get('properties', {})
+        above = [matrix.get('title'), properties.get('description')]
+        questions = []
+        for question in properties.get('fields', []):
+            own = question.get('properties', {})
+            texts = filter(None, [*above, own.get('description')])
+            questions.append({
+                'validations': matrix.get('validations', {}), **question,
+                'properties': {**own, 'description': '\n'.join(texts)}})
+        return questions
 
     def _assess_complexity(self, form: Dict[str, Any]) -> str:
         """Assess form complexity for transformation strategy"""

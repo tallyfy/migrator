@@ -79,7 +79,7 @@ class FormTransformer(BaseTransformer):
             'config': self._get_field_config(ps_field, field_type),
             
             # Visibility rules
-            'visibility_rules': self._transform_field_visibility(ps_field.get('conditionalLogic', {}))
+            'visibility_rules': ps_field.get('conditionalLogic')
         }
         
         # Add external reference
@@ -217,7 +217,7 @@ class FormTransformer(BaseTransformer):
             tallyfy_validation['max_files'] = ps_validation.get('maxFiles', 1)
         
         elif field_type == 'table':
-            tallyfy_validation['min_rows'] = ps_validation.get('minRows', 0)
+            tallyfy_validation['min_rows'] = ps_validation.get('minRows')
             tallyfy_validation['max_rows'] = ps_validation.get('maxRows', 100)
             tallyfy_validation['allow_add_rows'] = ps_validation.get('allowAddRows', True)
             tallyfy_validation['allow_delete_rows'] = ps_validation.get('allowDeleteRows', True)
@@ -343,77 +343,3 @@ class FormTransformer(BaseTransformer):
             })
         
         return tallyfy_columns
-    
-    def _transform_field_visibility(self, ps_logic: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Transform field visibility/conditional logic
-        
-        Args:
-            ps_logic: Process Street conditional logic
-            
-        Returns:
-            Tallyfy visibility rules
-        """
-        if not ps_logic:
-            return {'type': 'always_visible'}
-        
-        return {
-            'type': ps_logic.get('type', 'conditional'),  # always_visible, conditional, hidden
-            'conditions': self._transform_visibility_conditions(ps_logic.get('conditions', [])),
-            'operator': ps_logic.get('operator', 'AND')  # AND, OR
-        }
-    
-    def _transform_visibility_conditions(self, ps_conditions: List[Dict]) -> List[Dict[str, Any]]:
-        """
-        Transform visibility conditions
-        
-        Args:
-            ps_conditions: Process Street visibility conditions
-            
-        Returns:
-            Tallyfy visibility conditions
-        """
-        tallyfy_conditions = []
-        
-        for condition in ps_conditions:
-            field_id = condition.get('fieldId')
-            if field_id:
-                mapped_field = self.get_mapped_id(field_id, "field")
-                if mapped_field:
-                    tallyfy_conditions.append({
-                        'field_id': mapped_field,
-                        'operator': self._map_condition_operator(condition.get('operator', 'equals')),
-                        'value': condition.get('value'),
-                        'case_sensitive': condition.get('caseSensitive', False)
-                    })
-        
-        return tallyfy_conditions
-    
-    def _map_condition_operator(self, ps_operator: str) -> str:
-        """
-        Map condition operator
-        
-        Args:
-            ps_operator: Process Street operator
-            
-        Returns:
-            Tallyfy operator
-        """
-        operator_mapping = {
-            'equals': 'equals',
-            'not_equals': 'not_equals',
-            'contains': 'contains',
-            'not_contains': 'not_contains',
-            'starts_with': 'starts_with',
-            'ends_with': 'ends_with',
-            'greater_than': 'greater_than',
-            'less_than': 'less_than',
-            'greater_or_equal': 'greater_or_equal',
-            'less_or_equal': 'less_or_equal',
-            'is_empty': 'is_empty',
-            'is_not_empty': 'is_not_empty',
-            'is_checked': 'is_true',
-            'is_not_checked': 'is_false'
-        }
-        
-        return operator_mapping.get(ps_operator, 'equals')

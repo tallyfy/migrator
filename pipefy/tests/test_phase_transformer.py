@@ -75,7 +75,7 @@ PIPE = {
     'color': '#4A90E2',
     'anyone_can_create_card': False,
     'expiration_time_by_unit': 5,
-    'expiration_unit': 'days',
+    'expiration_unit': 86400,
     'start_form_fields': START_FORM_FIELDS,
     'phases': [
         {
@@ -134,6 +134,11 @@ class TestStartFormFields:
 
     def test_no_start_form_gives_an_empty_list(self):
         assert PhaseToStepTransformer()._transform_start_form_fields([]) == []
+
+
+def test_the_time_limit_of_a_pipe_is_in_minutes():
+    """Pipefy gives the unit in seconds."""
+    assert PhaseToStepTransformer().transform_pipe_to_checklist(PIPE)['config']['sla_minutes'] == 5 * 24 * 60
 
 
 class TestPipeToChecklistKickoffFields:

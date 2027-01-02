@@ -375,13 +375,13 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created_blueprint = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
-                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     # Store mapping
                     self.id_mapper.add_mapping('dataset', dataset['Id'], created_blueprint['id'])
@@ -435,13 +435,13 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
-                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     template_mapping[f"process:{process['Id']}"] = created['id']
                     self.id_mapper.add_mapping('process', process['Id'], created['id'])
@@ -467,13 +467,13 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
-                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     template_mapping[f"board:{board['Id']}"] = created['id']
                     self.id_mapper.add_mapping('board', board['Id'], created['id'])
@@ -506,13 +506,13 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
-                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     template_mapping[f"app:{app['Id']}"] = created['id']
                     self.id_mapper.add_mapping('app', app['Id'], created['id'])

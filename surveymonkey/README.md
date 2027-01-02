@@ -148,7 +148,7 @@ Tallyfy needs a first and a last name for an invitation, and SurveyMonkey gives 
 
 ### Parts that don't reach Tallyfy
 
-Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are a text between two questions, and the title of a page that doesn't become a step. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are a text between two questions, and the title of a page that doesn't become a step. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
 ## AI-Powered Features
 
@@ -181,12 +181,12 @@ This migrator uses AI as a critical component for intelligent survey transformat
 | **dropdown** | dropdown | Direct mapping | Yes |
 | **open_ended (single)** | text | Short text input | Yes |
 | **open_ended (multi/essay)** | textarea | Long text input | Yes |
-| **open_ended (numerical)** | text | With numeric validation | Yes |
+| **open_ended (numerical)** | text | With numeric validation. Several boxes become one textarea | Yes |
 | **matrix (single)** | textarea | Flattened as text | Partial |
 | **matrix (multi)** | textarea | Flattened as text | Partial |
 | **matrix (rating)** | textarea | Flattened as text | Partial |
 | **ranking** | textarea | Serialized as ordered text | Partial |
-| **demographic** | text | Multiple fields generated | Yes |
+| **demographic** | textarea | One field, and its help text names what to fill in | Partial |
 | **datetime (date)** | date | Direct mapping | Yes |
 | **datetime (time)** | text | Time as text | Partial |
 | **datetime (both)** | text | Combined date/time | Partial |

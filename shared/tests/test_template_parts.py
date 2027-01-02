@@ -21,9 +21,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_incomplete_templates import SWITCHES, in_report
-from test_missing_members import INSIDE, REPO_ROOT, start, tallyfy  # noqa: F401
+from test_missing_members import INSIDE, REPO_ROOT, posted, start, tallyfy  # noqa: F401
 from test_tallyfy_queries import MEMBER_VENDORS, REPORT_VENDORS, build_client
-from shared.templates import left_out, step_body
+from shared.capture_shapes import read_capture
+from shared.templates import NOT_SHOWN, WAS_PUBLIC, left_out, step_body
 
 # Seven migrators have one and the same transformer.
 TEMPLATE = {'id': 't1', 'name': '~1 title~', 'description': '~about~', 'steps': [
@@ -83,7 +84,16 @@ SHORT_SURVEY = {'id': 's1', 'title': '~1 title~', 'pages': [
             {'id': '7', 'text': '~4 small~'}, {'id': '8', 'text': '~5 large~', 'image': {'url': '~image~'}}], 'other': {'is_answer_choice': True, 'text': '~6 other~'}}},
         {'id': 'q3', 'family': 'matrix', 'subtype': 'rating', 'headings': [{'heading': '~7 rate~', 'description': '~hint~'}], 'answers': {
             'rows': [{'id': '1', 'text': '~row~'}], 'choices': [{'id': '2', 'text': '~column~'}]}},
-        {'id': 'q4', 'family': 'demographic', 'subtype': 'us', 'headings': [{'heading': '~8 address~'}], 'answers': {'rows': [{'id': '3', 'type': 'city', 'text': '~city~'}]}},
+        {'id': 'q4', 'family': 'demographic', 'subtype': 'us', 'headings': [{'heading': '~8 address~'}], 'answers': {'choices': [
+            {'type': 'name', 'text': '~person~', 'required': True}, {'type': 'city', 'text': '~city~'}, {'type': 'zip', 'text': 'Code', 'visible': False}]}},
+        {'id': 'q6', 'family': 'open_ended', 'subtype': 'numerical', 'headings': [{'heading': '~9 split~'}], 'answers': {
+            'rows': [{'id': '4', 'text': '~family~'}, {'id': '5', 'text': '~friends~'}]}, 'validation': {'type': 'integer', 'sum': 9002}},
+        {'id': 'q7', 'family': 'datetime', 'subtype': 'both', 'headings': [{'heading': '~10 when~'}], 'answers': {'rows': [{'id': '6', 'text': '~arrival~'}]}},
+        {'id': 'q8', 'family': 'matrix', 'subtype': 'menu', 'headings': [{'heading': '~11 taste~'}], 'answers': {
+            'rows': [{'id': '7', 'text': '~chocolate~'}], 'cols': [{'id': '8', 'text': '~texture~', 'choices': [{'id': '9', 'text': '~smooth~'}, {'id': '10', 'text': '~chunky~'}]}],
+            'other': [{'text': '~remark~'}]}},
+        {'id': 'q9', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': '~12 mood~'}], 'display_options': {
+            'display_type': 'slider', 'left_label': '~sad~', 'right_label': '~happy~'}},
         {'id': 'q5', 'family': 'presentation', 'subtype': 'descriptive_text', 'headings': [{'heading': '~text~'}]},
     ]},
 ]}
@@ -94,10 +104,14 @@ LONG_SURVEY = {'id': 's1', 'title': '~1 title~', 'pages': [
     for page in range(2, 6)]}
 FORM_FIELDS = [
     {'id': 'q1', 'type': 'short_text', 'title': '~2 must~', 'validations': {'required': True, 'max_length': 9001}, 'properties': {'description': '~why~'}},
+    {'id': 'q8', 'type': 'long_text', 'title': '~2 story~', 'validations': {'max_length': 9003}},
+    {'id': 'q9', 'type': 'number', 'title': '~2 floors~', 'validations': {'max_value': 9004}},
     {'id': 'q2', 'type': 'statement', 'title': '~text~', 'properties': {'description': '~more text~'}},
     {'id': 'q3', 'type': 'picture_choice', 'title': '~3 size~', 'properties': {'choices': [
         {'id': '7', 'label': '~4 small~'}, {'id': '8', 'label': '~5 large~', 'attachment': {'href': '~image~'}}]}},
-    {'id': 'q4', 'type': 'matrix', 'title': '~6 rate~', 'properties': {'rows': [{'label': '~row~'}], 'columns': [{'label': '~7 good~'}, {'label': '~8 bad~'}]}},
+    {'id': 'q4', 'type': 'matrix', 'title': '~rate us~', 'validations': {'required': True}, 'properties': {'description': '~all of it~', 'fields': [
+        {'id': 'm1', 'type': 'multiple_choice', 'title': '~6 must~', 'properties': {'description': '~and why~', 'choices': [{'label': '~7 good~'}, {'label': '~8 bad~'}]}},
+        {'id': 'm2', 'type': 'multiple_choice', 'title': '~8 must~', 'properties': {'choices': [{'label': '~8 fine~'}, {'label': '~9 poor~'}]}}]}},
     {'id': 'q5', 'type': 'group', 'title': '~9 group~', 'properties': {'description': '~about~', 'fields': [
         {'id': 'q6', 'type': 'ranking', 'title': '~10 rank~', 'properties': {'description': '~hint~', 'choices': [{'id': '9', 'label': '~11 tea~'}]}},
         {'id': 'q7', 'type': 'opinion_scale', 'title': '~12 happy~', 'properties': {'description': '~scale~', 'labels': {'left': '~left~', 'right': '~right~'}}}]}},
@@ -129,6 +143,8 @@ BOARD = {
         {'id': 'c3', 'title': '~5 state~', 'type': 'status', 'settings_str': '{"labels": {"0": "~6 open~", "1": "~7 done~"}}'},
         {'id': 'c4', 'title': '~8 sum~', 'type': 'numbers', 'settings_str': '{}'},
         {'id': 'c5', 'title': '~9 span~', 'type': 'timeline', 'settings_str': '{}'},
+        {'id': 'c6', 'title': '~9 copy~', 'type': 'mirror', 'description': '~copied~', 'settings_str': '{"displayed_linked_columns": {"9001": ["~column~"]}}'},
+        {'id': 'c7', 'title': '~9 link~', 'type': 'board_relation', 'description': '~linked~', 'settings_str': '{"boardIds": [9002, 9003]}'},
     ],
 }
 LIVE = {
@@ -157,6 +173,7 @@ LIVE = {
             {'Id': 's1', 'Name': '~3 ask~', 'Type': 'task', 'Description': '~how~', 'Assignee': '~who~', 'SLA': 9003 * 24, 'Fields': ['f1', 'f2'], 'Conditions': '~if~'},
             {'Id': 's2', 'Name': '~4 agree~', 'Type': 'decision', 'Branches': [{'Id': 'b1', 'Name': '~5 yes~', 'Condition': '~then~'}, {'Id': 'b2', 'Name': '~6 no~'}]},
             {'Id': 's3', 'Name': '~7 tell~', 'Type': 'integration', 'Url': '~where~'},
+            {'Id': 's5', 'Name': '~7 write~', 'Type': 'email', 'Subject': '~subject~', 'Body': '~letter~', 'Recipients': ['~reader~']},
             {'Id': 's4', 'Name': '~both~', 'Type': 'parallel', 'Branches': [{'Name': '~branch~', 'Tasks': [{'Name': '~7 pack~', 'Description': '~box~', 'Assignee': '~packer~'}]}]}]},
         'get_boards': [{'Id': 'b1', 'Name': '~8 board~', 'Description': '~cards~', 'Columns': [
             {'Id': 'c1', 'Name': '~9 open~', 'Description': '~column~', 'Requirements': [{'Id': 'r1', 'Name': '~10 check~'}], 'Fields': [{'Id': 'f4', 'Name': '~8 note~', 'Type': 'textarea'}], 'Rules': ['~limit~']},
@@ -169,7 +186,8 @@ LIVE = {
     'pipefy': {
         'list_pipes': [{'id': 'p1', 'name': 'Purchase'}],
         'get_pipe': {
-            'id': 'p1', 'name': '~1 title~', 'description': '~about~', 'labels': [{'id': 'l1', 'name': '~tag~'}],
+            'id': 'p1', 'name': '~1 title~', 'description': '~about~', 'public': True, 'labels': [{'id': 'l1', 'name': '~tag~'}],
+            'expiration_time_by_unit': 9003, 'expiration_unit': 60,
             'start_form_fields': [
                 {'id': 'a', 'label': '~2 must~', 'type': 'short_text', 'required': True, 'description': '~why~', 'help': '~help~'},
                 {'id': 'b', 'label': '~3 size~', 'type': 'select', 'options': ['~4 small~', '~5 large~']}],
@@ -181,15 +199,21 @@ LIVE = {
     },
     'process-street': {
         'list_workflows': [{'id': 'w1'}],
-        '_make_request': {'data': {'id': 'w1', 'name': '~1 title~', 'description': '~about~', 'tags': ['~tag~']}},
+        '_make_request': {'data': {'id': 'w1', 'name': '~1 title~', 'description': '~about~', 'public': True, 'tags': ['~tag~'],
+                                  'conditionalLogic': [{'if': '~first~', 'then': '~second~'}], 'webhooks': [{'url': '~address~'}],
+                                  'permissions': {'canEdit': [{'email': '~editor~'}], 'canRun': ['~runner~']}}},
         'get_workflow_tasks': [
             {'id': 't1', 'name': '~2 check~', 'description': '~how~', 'dueDateConfig': {'type': 'relative', 'relativeDays': 9001}, 'stopTask': True},
-            {'id': 't2', 'name': '~3 pay~', 'type': 'approval'}],
+            {'id': 't2', 'name': '~3 pay~', 'type': 'approval', 'assignee': {'id': '~payer~'}, 'approvers': [{'id': '~boss~'}, '~owner~'], 'dependencies': ['~before~'],
+             'conditionalShow': {'fieldConditions': [{'fieldId': '~size~', 'operator': 'equals', 'value': '~big~'}], 'stepConditions': [{'stepId': '~check~'}]}}],
         'get_workflow_form_fields': [
             {'id': 'a', 'taskId': 't1', 'label': '~4 must~', 'type': 'number', 'required': True, 'helpText': '~why~', 'defaultValue': '9002', 'validation': {'min': 9003}},
             {'id': 'b', 'taskId': 't1', 'label': '~5 size~', 'type': 'select', 'options': [{'id': '7', 'label': '~6 small~'}, {'id': '8', 'label': '~7 large~'}]},
             {'id': 'c', 'taskId': 't2', 'label': '~8 day~', 'type': 'date'},
-            {'id': 'd', 'label': '~9 who~', 'type': 'text'}],
+            {'id': 'e', 'taskId': 't2', 'label': '~9 parts~', 'type': 'table', 'columns': [
+                {'id': '1', 'name': '~10 item~', 'type': 'text'},
+                {'id': '2', 'name': '~11 size~', 'type': 'select', 'required': True, 'options': [{'id': '1', 'label': '~tiny~'}]}]},
+            {'id': 'd', 'label': '~9 who~', 'type': 'text', 'conditionalLogic': {'conditions': [{'fieldId': '~asked~', 'value': '~chosen~'}]}}],
     },
     'surveymonkey': {'/surveys/s1/details': SHORT_SURVEY},
     'surveymonkey long': {'/surveys/s1/details': LONG_SURVEY},
@@ -256,7 +280,7 @@ def test_every_migrator_is_here():
 def test_process_street_asks_a_field_in_its_task(tallyfy, tmp_path):
     start('process-street', tallyfy, tmp_path, SOURCE=json.dumps(LIVE['process-street']))
     steps = [body for path, body in tallyfy.taken if path.startswith(f'{INSIDE}/checklists/c1/steps')]
-    assert [body.get('title') or body['label'] for body in steps] == ['~2 check~', '~4 must~', '~5 size~', '~3 pay~', '~8 day~']
+    assert [body.get('title') or body['label'] for body in steps] == ['~2 check~', '~4 must~', '~5 size~', '~3 pay~', '~8 day~', '~9 parts~']
 
 
 def test_a_question_that_the_ai_forgets_is_named(monkeypatch):
@@ -283,6 +307,8 @@ def test_a_group_that_is_a_step_and_the_last_screen_of_each_form_are_not_named(m
     named = left_out(template, template['steps'])[0]['parts']
     assert named['texts_between_questions'] == [['~text~', '~more text~']]
     assert named['screens'] == [['~hello again~']]
+    # Only the source gives a long text a limit.
+    assert transformer.field_transformer.transform({'type': 'long_text', 'title': 'Story'})['validation'] is None
 
 
 def test_only_what_somebody_misses_is_named(caplog):
@@ -290,26 +316,35 @@ def test_only_what_somebody_misses_is_named(caplog):
         'id': 'f1', 'label': 'Size', 'type': 'select', 'default_value': 0, 'validation': 'numeric|min:0.5|required', 'is_hidden': False,
         'is_editable': False, 'config': {'auto_save': True}, 'options': ['Small', {'id': 7, 'label': 'Large', 'color': 'red', 'order': 2}]}
     steps = [
-        {'name': 'Read it', 'type': 'form', 'order': 1, 'assignee': 'process_owner', 'tags': [], 'config': {'allow_comments': True}},
+        {'name': 'Read it', 'type': 'form', 'order': 1, 'assignee': 'process_owner', 'tags': [],
+         'config': {'allow_comments': True, 'phase_metadata': {'phase_id': 7}}},
         {'name': 'Sign it', 'type': 'decision', 'duration': 0, 'fields': [{'label': 'City', 'type': 'text'}, field]},
     ]
     kickoff = [
         {'label': 'Map', 'type': 'map'}, {'label': 'Town', 'type': 'text', 'options': ['Rome'], 'columns': ['Item']},
-        {'label': 'Car', 'type': 'select'}, {'label': 'Bill', 'type': 'table'}]
-    template = {'name': 'Onboarding', 'metadata': {'source': 'x'}, 'rules': {'at': 'noon'}, 'kick_off_form': kickoff, 'steps': steps}
+        {'label': 'Car', 'type': 'select'}, {'label': 'Bill', 'type': 'table'},
+        {'label': 'Parts', 'type': 'table', 'columns': ['Name', {'name': 'Item', 'type': 'text', 'width': 90}, {'name': 'Size', 'type': 'date', 'required': True}]}]
+    rules = [
+        {'field': 'Size', 'value': 0}, {'field': 'City', 'value': False}, {'step': 'Sign it', 'status': 'completed'},
+        {'id': 'r1', 'order': 2, 'version': 3, 'wait': {'days': 0}, 'weekdays': [0, 1]}]
+    hooks = [{'url': 'https://example.com', 'secret': 'hush', 'headers': {'Authorization': 'hush'}}, {'url': 'https://example.org', 'headers': {}}]
+    template = {'name': 'Onboarding', 'version': 1, 'status': 'active', 'metadata': {'source': 'x'}, 'rules': rules, 'webhooks': hooks, 'is_public': False, 'kick_off_form': kickoff, 'steps': steps}
     named = left_out(template, steps, kickoff)
     assert named == [
-        {'template': 'Onboarding', 'step': '', 'field': '', 'parts': {'rules': {'at': 'noon'}}},
+        {'template': 'Onboarding', 'step': '', 'field': '', 'parts': {
+            'rules': rules, 'webhooks': [{'url': 'https://example.com', 'secret': NOT_SHOWN, 'headers': NOT_SHOWN}, {'url': 'https://example.org'}]}},
         {'template': 'Onboarding', 'step': '', 'field': 'Map', 'parts': {'type': 'map'}},
         {'template': 'Onboarding', 'step': '', 'field': 'Town', 'parts': {'unused_options': ['Rome'], 'unused_columns': ['Item']}},
         {'template': 'Onboarding', 'step': '', 'field': 'Car', 'parts': {'made_up_options': ['Car']}},
         {'template': 'Onboarding', 'step': '', 'field': 'Bill', 'parts': {'made_up_columns': ['Bill']}},
+        {'template': 'Onboarding', 'step': '', 'field': 'Parts', 'parts': {'more_about_columns': {'Size': {'type': 'date', 'required': True}}}},
         {'template': 'Onboarding', 'step': 'Sign it', 'field': '', 'parts': {'type': 'decision'}},
         {'template': 'Onboarding', 'step': 'Sign it', 'field': 'Size', 'parts': {
-            'default_value': 0, 'is_editable': False, 'validation': ['min:0.5'], 'more_about_options': {'Large': {'color': 'red'}}}},
+            'default_value': 0, 'is_editable': False, 'validation': ['numeric', 'min:0.5'], 'more_about_options': {'Large': {'color': 'red'}}}},
     ]
     # A run that stops midway has no report.
     assert [json.loads(record.message[len('Left out: '):]) for record in caplog.records if 'Left out' in record.message] == named
+    assert 'hush' not in caplog.text
 
 
 @pytest.mark.parametrize('title, kind, fields, label, help_text', [
@@ -331,6 +366,71 @@ def test_a_title_that_is_cut_is_named():
         {'template': template, 'step': '', 'field': '', 'parts': {'title': template}},
         {'template': template, 'step': step[:600], 'field': '', 'parts': {'title': step}}]
     assert left_out({'name': template[1:]}, [{'name': step[1:]}]) == []
+
+
+@pytest.mark.parametrize('vendor', ['pipefy', 'process-street'])
+def test_a_template_that_was_public_is_named(vendor, tallyfy, tmp_path):
+    start(vendor, tallyfy, tmp_path, SOURCE=json.dumps(LIVE[vendor]))
+    (sent,) = posted(tallyfy, f'{INSIDE}/checklists')
+    assert 'is_public' not in sent
+    (named,) = [entry['parts']['is_public'] for entry in in_report(tmp_path, 'left_out') if 'is_public' in entry['parts']]
+    assert named == WAS_PUBLIC
+
+
+@pytest.mark.parametrize('vendor', sorted({name.split()[0] for name in LIVE}))
+def test_the_parts_are_named_also_when_tallyfy_refuses(vendor, tallyfy, tmp_path):
+    """Somebody then finishes the template by hand, or runs the migration again."""
+    found = []
+    for fault in ('nothing', 'refuses_steps', 'refuses_templates'):
+        setattr(tallyfy, fault, True)
+        folder = tmp_path / fault
+        folder.mkdir()
+        start(vendor, tallyfy, folder, *SWITCHES.get(vendor, []), SOURCE=json.dumps(LIVE[vendor]), RESPONDENTS='["zoe@example.com"]')
+        found.append(in_report(folder, 'left_out'))
+    assert found[0] == found[1] == found[2] != []
+
+
+@pytest.mark.parametrize('vendor', ['process-street', 'rocketlane'])
+def test_the_limits_of_a_number_are_not_for_its_length(vendor, monkeypatch):
+    transformer = transformers_of(vendor, monkeypatch)('field_transformer').FieldTransformer()
+    field = transformer.transform_field({'type': 'integer', 'label': 'Age', 'validation': {'min_value': 10, 'max_value': 100}})
+    assert read_capture(field)[0]['field_validation'] == ['numeric', 'min:10', 'max:100']
+
+
+@pytest.mark.parametrize('kind', ['decimal', 'integer'])
+@pytest.mark.parametrize('answer, started', [('55', 1), ('5', 0), ('500', 0)])
+def test_the_limits_of_a_number_in_surveymonkey_are_not_for_its_length(kind, answer, started, tallyfy, tmp_path):
+    question = {'id': 'q1', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': 'Age'}], 'validation': {'type': kind, 'min': '10', 'max': '100'}}
+    start('surveymonkey', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]', SOURCE=json.dumps({
+        '/surveys/s1/details': {'id': 's1', 'title': 'Contact', 'pages': [{'id': 'p1', 'questions': [question]}]},
+        '/surveys/s1/responses/bulk': {'data': [
+            {'id': 'r1', 'metadata': {}, 'pages': [{'id': 'p1', 'questions': [{'id': 'q1', 'answers': [{'text': answer}]}]}]}]}}))
+    assert list(posted(tallyfy, f'{INSIDE}/runs')[0]['prerun'].values()) == [answer]
+    assert len([path for path, _ in tallyfy.taken if path == f'{INSIDE}/runs']) == started
+
+
+def test_a_question_of_surveymonkey_with_several_boxes(monkeypatch):
+    transformer = transformers_of('surveymonkey', monkeypatch)('field_transformer').FieldTransformer()
+    question = {'family': 'open_ended', 'subtype': 'numerical', 'headings': [{'heading': 'Split it'}]}
+    one, two = [read_capture(transformer.transform({**question, 'answers': {'rows': rows}}))[0] for rows in (
+        [{'text': 'You'}], [{'text': 'You', 'required': True}, {'text': 'Me'}, {'text': 'Nobody', 'visible': False}])]
+    assert (one['field_type'], one['field_validation'], one['guidance']) == ('text', ['numeric'], 'Please give:\n- You')
+    # The answers stand below each other, so they are no number.
+    assert (two['field_type'], two.get('field_validation'), two['guidance']) == ('textarea', None, 'Please give:\n- You (required)\n- Me')
+    address = {**question, 'family': 'demographic', 'subtype': 'address', 'answers': {'choices': [{'type': 'city'}]}}
+    assert transformer.transform(address)['guidance'] == 'Please give:\n- city'
+    arrival = {**question, 'family': 'datetime', 'subtype': 'both', 'answers': {'rows': [{'text': 'Arrival'}]}}
+    assert transformer.transform(arrival)['guidance'] == 'Enter date and time\n- Arrival'
+
+
+@pytest.mark.parametrize('is_a_choice, labels, comment', [(True, ['Red', 'Another'], None), (False, ['Red'], 'Another')])
+def test_the_other_of_surveymonkey_is_a_choice_or_a_comment(is_a_choice, labels, comment, monkeypatch):
+    transformer = transformers_of('surveymonkey', monkeypatch)('field_transformer').FieldTransformer()
+    field = transformer.transform({
+        'family': 'single_choice', 'subtype': 'vertical', 'headings': [{'heading': 'Colour'}],
+        'answers': {'choices': [{'id': '1', 'text': 'Red'}], 'other': {'text': 'Another', 'is_answer_choice': is_a_choice}}})
+    assert [option['label'] for option in field['options']] == labels
+    assert field['comment_field'] == comment
 
 
 @pytest.mark.parametrize('name', sorted([*IN_PROCESS, *LIVE]))

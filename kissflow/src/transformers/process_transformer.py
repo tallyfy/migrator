@@ -161,8 +161,8 @@ class ProcessTransformer:
                     'days': wf_step['SLA'] / 24  # Convert hours to days
                 }
             
-            # Handle short_text steps
-            if tallyfy_type == "text":
+            # Handle email steps
+            if tallyfy_type == 'email':
                 step['email_template'] = self._create_email_template(wf_step)
             
             # Handle integration steps

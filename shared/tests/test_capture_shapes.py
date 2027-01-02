@@ -45,6 +45,7 @@ if REPO_ROOT not in sys.path:
 from shared.capture_shapes import (  # noqa: E402
     CAPTURE_FIELD_TYPES,
     normalize_capture,
+    read_capture,
     normalize_captures,
 )
 
@@ -185,11 +186,22 @@ class TestNormalizeCapture:
     @pytest.mark.parametrize('rules, sent', [
         ('email|required', ['email']), ('numeric|min:1|max:10|required', ['numeric', 'min:1', 'max:10']), ('max:255', ['max:255']),
         ('required', None), ('date', None), ('numeric|min:-5|max:0.5', ['numeric']), (r'regex:^[\d\s]+$|required', None),
-        ('emails', None), (['url'], ['url']), (None, None),
+        ('emails', None), (['url'], ['url']), (None, None), ('numeric|max:10', ['numeric']), ('email|min:5', ['email']), ('min:5', ['min:5']),
+        ('max:9|url|min:2', ['url', 'min:2', 'max:9']), ('min:2|max:9', ['string', 'min:2', 'max:9']), ('numeric|integer', ['numeric']),
     ])
     def test_the_rules_for_an_answer_are_a_list_that_tallyfy_takes(self, rules, sent):
+        """The app finds them by their place. After ``numeric`` it wants both limits, or none."""
         field = normalize_capture({'type': 'text', 'label': 'L', 'field_validation': rules})
         assert field.get('field_validation') == sent
+
+    @pytest.mark.parametrize('kind, rules, named', [
+        ('textarea', 'max:500', ['max:500']), ('email', 'email|required', None), ('email', 'email|max:50', ['max:50']),
+        ('date', 'date', None), ('select', 'numeric', ['numeric']), ('number', 'min:5', ['min:5']),
+    ])
+    def test_a_rule_that_tallyfy_does_not_follow_is_named(self, kind, rules, named):
+        sent, rest = read_capture({'type': kind, 'label': 'L', 'validation': rules, 'options': ['A']})
+        assert sent.get('field_validation') == (['numeric'] if kind == 'number' else None)
+        assert rest.get('validation') == named
 
     def test_options_are_lifted_from_config_and_rekeyed(self):
         out = normalize_capture({

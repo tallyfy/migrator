@@ -129,8 +129,13 @@ refuses a template without a `title` or a `type`, and the function sets both. It
 `procedure` as the type, cuts a title at 250 characters, and sends a `description` as
 `summary`, which is the API's name for it. Don't send an `id` for a new form field. Tallyfy
 gives a field its id, and refuses one that it doesn't know. `field_validation` is a list of
-the rules for an answer. `normalize_capture()` writes it, without the rules that Tallyfy
-doesn't know.
+the rules for the answer to a short text (`text`). Tallyfy doesn't follow them on another
+kind of field. Its app wants them in one order. What the answer is comes first, then the
+minimum, then the maximum. `normalize_capture()` writes them that way, and `left_out()`
+names the others.
+
+Never send `is_public`. In the source, a public template is often one for the whole company.
+In Tallyfy, everybody on the internet can read it. `left_out()` names it instead.
 
 Tallyfy answers with the new template, step, field or process inside `data`. Read the id
 there, because the next request needs it. `steps` in the body of a template are ignored, so
@@ -143,11 +148,14 @@ source gives no steps.
 Tallyfy ignores a key that it doesn't know, so a part with a wrong name is lost without an
 error. Don't write the request for a step in a client. `step_body()` turns the words of a
 transformer into those of Tallyfy, and `normalize_capture()` does the same for a form field.
-`left_out()` names everything else that the transformer wrote, and a `main.py`
-that creates templates puts it in its report under `left_out`. When a transformer drops a
-part of the source, give that part a key of its own on the template or the step, and it is
-named too. `shared/tests/test_template_parts.py` counts the parts of a made-up source for
-all 17 migrators. Each one has to arrive at a local server or stand in the list.
+`left_out()` names everything else that the transformer wrote. It doesn't show the value of
+`headers`, `secret`, `password` or `token`, because the log is no place for it. A `main.py`
+that creates templates puts that in its report under `left_out`, before it sends the
+template. So the parts are named also when Tallyfy refuses the template or one of its
+steps. When a transformer drops a part of the source, give that part a key of its own on
+the template or the step, and it is named too. `shared/tests/test_template_parts.py` counts
+the parts of a made-up source for all 17 migrators. Each one has to arrive at a local
+server or stand in the list.
 
 Tallyfy answers 429 when it gets too many requests. For a template, and for the steps that
 `post_template_with_steps()` sends, the shared code waits as long as Tallyfy asks and sends

@@ -105,7 +105,7 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 ### Parts that don't reach Tallyfy
 
-Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the assignee, the deadline and the conditions of a step, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the assignee, the deadline and the conditions of a step, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. It says that a webhook has a secret or headers, and doesn't show them. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
 ### A template without all of its steps
 
