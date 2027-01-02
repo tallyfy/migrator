@@ -39,8 +39,10 @@ from shared.form_field_values import (
     reshape_assignee_values,
 )
 from shared.kickoff_fields import KickoffFieldCache
-from shared.missing_members import add_invite_switch
-from shared.prerun_encoder import build_prerun_payload, resolve_capture
+from shared.missing_members import add_invite_switch, dry_run_is_set
+from shared.prerun_encoder import build_prerun_payload
+from shared.tallyfy_queries import refusal_reason
+from shared.templates import left_out
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +164,7 @@ class PipefyMigrationOrchestrator:
             invite_missing_members: Invite the people who are not in Tallyfy yet
         """
         self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
 
         logger.info("=" * 80)
         logger.info(f"Starting Pipefy to Tallyfy Migration")
@@ -402,6 +405,7 @@ class PipefyMigrationOrchestrator:
         
         successful = 0
         failed = 0
+        errors = []
         
         for pipe in self.progress.track(pipes, description="Migrating pipes"):
             try:
@@ -445,12 +449,13 @@ class PipefyMigrationOrchestrator:
                         template_captures
                     )
 
+                # Now, because the next lines take the fields out of the steps.
+                self.left_out += left_out(checklist_data, steps, template_captures)
+
                 # Create checklist in Tallyfy
                 created_checklist = self.tallyfy_client.create_checklist(checklist_data)
                 checklist_id = created_checklist['id']
-
-                # Map pipe ID
-                self.id_mapper.add_mapping(pipe['id'], checklist_id, 'multiselect')
+                self._store_kickoff_labels(checklist_id, template_captures)
 
                 # Create steps (transformed from phases)
                 for step in steps:
@@ -491,8 +496,11 @@ class PipefyMigrationOrchestrator:
                             live_id = created_capture.get('id')
                             if live_id:
                                 self.id_mapper.add_mapping(
-                                    source_field_id, str(live_id), 'field'
+                                    f'{checklist_id}/{source_field_id}', str(live_id), 'step_field'
                                 )
+
+                # Map pipe ID. Only now, because no process may start from a template that lacks a step.
+                self.id_mapper.add_mapping(pipe['id'], checklist_id, 'multiselect')
 
                 successful += 1
                 logger.debug(f"Created checklist: {checklist_data.get('title')}")
@@ -500,6 +508,7 @@ class PipefyMigrationOrchestrator:
             except Exception as e:
                 logger.error(f"Failed to migrate pipe {pipe.get('name', 'unknown')}: {e}")
                 failed += 1
+                errors.append(f"{pipe.get('name', 'unknown')}: {refusal_reason(e)}")
                 if not self.config['migration']['options'].get('continue_on_error', False):
                     raise
         
@@ -508,7 +517,8 @@ class PipefyMigrationOrchestrator:
         return {
             'total': len(pipes),
             'successful': successful,
-            'failed': failed
+            'failed': failed,
+            'errors': errors
         }
     
     def _phase_cards(self, dry_run: bool, pipe_id: Optional[str] = None) -> Dict[str, Any]:
@@ -524,6 +534,7 @@ class PipefyMigrationOrchestrator:
         total_cards = 0
         successful = 0
         failed = 0
+        errors = []
         
         for pipe in pipes:
             # Get cards for this pipe
@@ -566,7 +577,7 @@ class PipefyMigrationOrchestrator:
                     # Values already sent as `prerun` are excluded: they have
                     # no task to belong to, so the strict resolver would raise
                     # on values that in fact migrated correctly.
-                    self._migrate_card_fields(card, run_id, only_values=task_values)
+                    self._migrate_card_fields(card, run_id, checklist_id, only_values=task_values)
                     
                     # Migrate comments
                     if card.get('comments'):
@@ -581,6 +592,7 @@ class PipefyMigrationOrchestrator:
                 except Exception as e:
                     logger.error(f"Failed to migrate card {card.get('title', 'unknown')}: {e}")
                     failed += 1
+                    errors.append(f"{card.get('title', 'unknown')}: {refusal_reason(e)}")
                     if not self.config['migration']['options'].get('continue_on_error', False):
                         raise
         
@@ -593,7 +605,8 @@ class PipefyMigrationOrchestrator:
         return {
             'total': total_cards,
             'successful': successful,
-            'failed': failed
+            'failed': failed,
+            'errors': errors
         }
     
     def _phase_tables(self, dry_run: bool) -> Dict[str, Any]:
@@ -766,7 +779,7 @@ class PipefyMigrationOrchestrator:
         """Transform Pipefy card to Tallyfy process"""
         return {
             'checklist_id': checklist_id,
-            'title': card.get('title', 'Untitled Process'),
+            'name': card.get('title', 'Untitled Process'),
             'description': card.get("text", ''),
             'status': 'active' if not card.get('done') else 'completed',
             'due_date': card.get('due_date'),
@@ -777,6 +790,13 @@ class PipefyMigrationOrchestrator:
             'labels': [l.get('name') for l in card.get('labels', [])]
         }
     
+    def _store_kickoff_labels(self, checklist_id: str, captures: List[Dict[str, Any]]) -> None:
+        """Remember which fields of the source are kick-off fields of this template, each with its label."""
+        for capture in captures:
+            source_id, label = capture.get('external_ref'), capture.get('label')
+            if source_id and label:
+                self.id_mapper.add_mapping(f'{checklist_id}/{source_id}', label, 'kickoff_label')
+
     def _split_kickoff_values(self, card: Dict[str, Any],
                              checklist_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
@@ -790,59 +810,34 @@ class PipefyMigrationOrchestrator:
         omitting it from the launch fails that launch with a 422 whenever the
         field is required -- losing the entire card, not just one value.
 
-        Returns ``(prerun, task_values)``. A pipe whose template has no kick-off
-        fields returns an empty ``prerun`` and every value unchanged, which is
-        the behaviour that predates this method.
+        Only a field of the start form goes into the kick-off form. A field of a
+        phase can have the same label, and its value belongs to a step.
+
+        Returns ``(prerun, task_values)``. Raises when a kick-off value can't be
+        placed, so that the card gets an entry in the report.
         """
-        raw_values, labels = self._collect_card_field_values(card)
-        if not raw_values:
-            return {}, {}
-
-        try:
-            captures = self.kickoff_cache.get(checklist_id)
-        except Exception as exc:
-            # No definitions means nothing resolves to a timeline_id, so there is
-            # nothing safe to put in `prerun`. Leave every value on the task path
-            # rather than guessing: the API discards unrecognised prerun keys and
-            # still returns 201, so a guess would be silent loss.
-            logger.warning(
-                "Could not read kick-off fields for checklist %s (%s); "
-                "sending no prerun for card %s",
-                checklist_id, exc, card.get('id'),
-            )
-            return {}, raw_values
-
-        if not captures:
-            return {}, raw_values
-
         kickoff_raw: Dict[str, Any] = {}
         task_values: Dict[str, Any] = {}
-        for key, value in raw_values.items():
-            candidates = [key] + labels.get(key, [])
-            match = next(
-                (c for c in candidates if resolve_capture(c, captures) is not None),
-                None,
-            )
-            if match is not None:
-                kickoff_raw[match] = value
+        for field in card.get('fields') or []:
+            values, _ = self._collect_card_field_values({'fields': [field]}, checklist_id)
+            source_id = (field.get('field') or {}).get('id')
+            label = self.id_mapper.get_tallyfy_id(f'{checklist_id}/{source_id}', 'kickoff_label')
+            if label is None:
+                task_values.update(values)
             else:
-                task_values[key] = value
+                kickoff_raw.update({label: value for value in values.values()})
 
         if not kickoff_raw:
             return {}, task_values
 
+        captures = self.kickoff_cache.get(checklist_id)
         reshape_assignee_values(
             kickoff_raw, captures,
-            fallback_keys=labels,
             user_id_mapper=lambda uid: self.id_mapper.get_tallyfy_id(str(uid), 'user'),
         )
-
-        # strict: an unresolvable key would be dropped server-side with a 201, so
-        # silence would be silent data loss. Every key was just proven resolvable,
-        # so this should never fire -- if it does, cache and encoder disagree.
         return build_prerun_payload(kickoff_raw, captures, strict=True), task_values
 
-    def _migrate_card_fields(self, card: Dict[str, Any], run_id: str,
+    def _migrate_card_fields(self, card: Dict[str, Any], run_id: str, checklist_id: str,
                              only_values: Optional[Dict[str, Any]] = None):
         """
         Write a card's field values onto the process that was created from it.
@@ -863,7 +858,7 @@ class PipefyMigrationOrchestrator:
         task to belong to, so leaving them in would make the strict resolver
         raise on values that in fact migrated correctly.
         """
-        raw_values, labels = self._collect_card_field_values(card)
+        raw_values, labels = self._collect_card_field_values(card, checklist_id)
         if only_values is not None:
             raw_values = {k: v for k, v in raw_values.items() if k in only_values}
         if not raw_values:
@@ -893,12 +888,14 @@ class PipefyMigrationOrchestrator:
             len(raw_values), len(payloads), run_id,
         )
 
-    def _collect_card_field_values(self, card: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, List[str]]]:
+    def _collect_card_field_values(self, card: Dict[str, Any],
+                                   checklist_id: str) -> Tuple[Dict[str, Any], Dict[str, List[str]]]:
         """
         Flatten a Pipefy card's fields into ``{key: value}`` plus resolution hints.
 
         The key is the Tallyfy capture id this field was mapped to at template
-        time when that mapping exists, and the Pipefy field id otherwise. The
+        time when that mapping exists, and the Pipefy field id otherwise. Several
+        pipes can have the same field id, so the mapping names the template too. The
         hints add the Pipefy field id and label as fallbacks, so a value still
         resolves when the id mapping is missing but the label survived.
 
@@ -942,7 +939,8 @@ class PipefyMigrationOrchestrator:
             if value in (None, '', []):
                 continue
 
-            key = self.id_mapper.get_tallyfy_id(source_id, "field") or source_id
+            key = (self.id_mapper.get_tallyfy_id(f'{checklist_id}/{source_id}', 'step_field')
+                   or self.id_mapper.get_tallyfy_id(source_id, 'field') or source_id)
             if key in (None, ''):
                 logger.warning(
                     "Skipping a card field with no id and no mapping: %r", definition
@@ -1220,6 +1218,7 @@ class PipefyMigrationOrchestrator:
             'dry_run': dry_run,
             'results': results,
             **self.missing_members.report(),
+            'left_out': self.left_out,
             'statistics': {
                 'pipefy_api_calls': self.pipefy_client.stats,
                 'tallyfy_api_calls': self.tallyfy_client.get_import_statistics() if hasattr(self.tallyfy_client, 'get_import_statistics') else {},
@@ -1318,7 +1317,7 @@ def main():
         # Run migration
         orchestrator.run(
             phases=phases,
-            dry_run=args.dry_run,
+            dry_run=args.dry_run or dry_run_is_set(),
             pipe_id=args.pipe_id,
             skip_tables=args.skip_tables,
             report_only=args.report_only,

@@ -819,7 +819,7 @@ class TestPipefyCardFields:
          'value': None, 'array_value': ['Urgent', 'Billing']},
     ]}
 
-    MAPPED = {'pf_notes': TL_NOTES, 'pf_plan': TL_PLAN, 'pf_tags': TL_TAGS}
+    MAPPED = {'chk/pf_notes': TL_NOTES, 'chk/pf_plan': TL_PLAN, 'chk/pf_tags': TL_TAGS}
 
     def build(self, mapped_ids=None):
         module = load_orchestrator('pipefy', 'ffv_pipefy_main')
@@ -833,7 +833,7 @@ class TestPipefyCardFields:
         # raised TypeError per field, swallowed into a warning, so NOTHING was
         # ever written while the migration reported success.
         orchestrator = self.build()
-        orchestrator._migrate_card_fields(self.CARD, 'run_1')
+        orchestrator._migrate_card_fields(self.CARD, 'run_1', 'chk')
 
         writes = written_taskdata(orchestrator)
         assert writes[TASK_ONE][TL_NOTES] == 'Some notes'
@@ -847,7 +847,7 @@ class TestPipefyCardFields:
         # `hasattr`/`.called` on a MagicMock proves nothing, so assert on the
         # calls that were actually recorded: the only writes must be taskdata.
         orchestrator = self.build()
-        orchestrator._migrate_card_fields(self.CARD, 'run_1')
+        orchestrator._migrate_card_fields(self.CARD, 'run_1', 'chk')
 
         called = {
             name.split('.')[0]
@@ -859,12 +859,12 @@ class TestPipefyCardFields:
 
     def test_array_value_wins_so_multiselects_keep_their_shape(self):
         orchestrator = self.build()
-        orchestrator._migrate_card_fields(self.CARD, 'run_1')
+        orchestrator._migrate_card_fields(self.CARD, 'run_1', 'chk')
         assert isinstance(written_taskdata(orchestrator)[TASK_TWO][TL_TAGS], list)
 
     def test_an_unmapped_field_still_resolves_by_label(self):
         orchestrator = self.build(mapped_ids={})
-        orchestrator._migrate_card_fields(self.CARD, 'run_1')
+        orchestrator._migrate_card_fields(self.CARD, 'run_1', 'chk')
         assert written_taskdata(orchestrator)[TASK_ONE][TL_NOTES] == 'Some notes'
 
     def test_a_field_missing_from_the_template_fails_loudly(self):
@@ -874,7 +874,7 @@ class TestPipefyCardFields:
                        'type': 'short_text'}, 'value': 'x'},
         ]}
         with pytest.raises(UnresolvedFormFieldError):
-            orchestrator._migrate_card_fields(card, 'run_1')
+            orchestrator._migrate_card_fields(card, 'run_1', 'chk')
 
     def test_nothing_is_written_when_a_value_cannot_be_placed(self):
         """A partial write would leave the process half-migrated and look fine."""
@@ -886,12 +886,12 @@ class TestPipefyCardFields:
              'value': 'x'},
         ]}
         with pytest.raises(UnresolvedFormFieldError):
-            orchestrator._migrate_card_fields(card, 'run_1')
+            orchestrator._migrate_card_fields(card, 'run_1', 'chk')
         orchestrator.tallyfy_client.update_task_form_field_values.assert_not_called()
 
     def test_a_card_with_no_fields_makes_no_api_calls(self):
         orchestrator = self.build()
-        orchestrator._migrate_card_fields({'id': 'card_4', 'fields': []}, 'run_1')
+        orchestrator._migrate_card_fields({'id': 'card_4', 'fields': []}, 'run_1', 'chk')
         orchestrator.tallyfy_client.get_run_form_fields.assert_not_called()
 
     def test_an_api_failure_is_not_swallowed(self):
@@ -902,7 +902,25 @@ class TestPipefyCardFields:
             RuntimeError('500 from the API')
         )
         with pytest.raises(RuntimeError):
-            orchestrator._migrate_card_fields(self.CARD, 'run_1')
+            orchestrator._migrate_card_fields(self.CARD, 'run_1', 'chk')
+
+    def test_the_report_does_not_warn_about_ids(self, tmp_path):
+        """It does when fewer than half of the ids are found. Here all fields are in the start form."""
+        module, names = load_orchestrator('pipefy', 'ffv_pipefy_main'), [f'question {number}' for number in range(40)]
+        orchestrator = make_orchestrator(module.PipefyMigrationOrchestrator)
+        orchestrator.id_mapper = module.IDMapper(str(tmp_path / 'ids.db'))
+        for name in names:
+            orchestrator.id_mapper.add_mapping(name, 'made up', 'field')  # The transformer does this
+        orchestrator._store_kickoff_labels('chk', [{'external_ref': name, 'label': name} for name in names])
+        orchestrator.kickoff_cache = MagicMock()
+        orchestrator.kickoff_cache.get.return_value = [{'id': name, 'label': name, 'field_type': 'text'} for name in names]
+        card = {'fields': [{'field': {'id': name, 'label': name}, 'value': 'x'} for name in names]}
+
+        prerun, task_values = orchestrator._split_kickoff_values(card, 'chk')
+        orchestrator._migrate_card_fields(card, 'run_1', 'chk', only_values=task_values)
+
+        assert (len(prerun), task_values) == (40, {})
+        assert module.MigrationValidator(None, None, orchestrator.id_mapper)._validate_mappings()['passed']
 
 
 class TestPipefyPipePhaseShape:
@@ -946,6 +964,7 @@ class TestPipefyPipePhaseShape:
         )
         orchestrator.progress = MagicMock()
         orchestrator.progress.track.side_effect = lambda items, **_kw: items
+        orchestrator.left_out = []  # run() sets it
         orchestrator.config = {'migration': {'options': {'continue_on_error': False}}}
         return orchestrator
 
@@ -1025,6 +1044,37 @@ class TestPipefyPipePhaseShape:
             assert checklist_id, 'step captures need the checklist id'
             assert step_id, 'step captures need the step id'
             assert capture['label'] == 'Notes'
+
+    def test_two_pipes_with_the_same_field_ids(self):
+        """Pipefy makes the id of a field from its label, so a copy of a pipe has the same ids."""
+        orchestrator, ids = self.build(), {('notes', 'field'): 'made up', ('notes_1', 'field'): 'made up'}  # The transformer adds these
+        orchestrator.id_mapper.add_mapping.side_effect = lambda source, live, kind: ids.update({(source, kind): live})
+        orchestrator.id_mapper.get_tallyfy_id.side_effect = lambda source, kind: ids.get((source, kind))
+        source, client = orchestrator.pipefy_client, orchestrator.tallyfy_client
+        source.list_pipes.return_value = [{'id': 'A'}, {'id': 'B'}]
+        source.list_cards.side_effect = lambda pipe: [{'id': f'card of {pipe}', 'fields': [
+            {'field': {'id': 'notes', 'label': 'Notes'}, 'value': 'first'}, {'field': {'id': 'notes_1', 'label': 'Notes'}, 'value': 'second'}]}]
+        orchestrator.phase_transformer.transform_pipe_to_checklist.side_effect = lambda pipe: {
+            'title': 'Sales', 'field': [{'label': 'Notes', 'external_ref': 'notes'}],
+            'steps': [{'id': 's', 'field': [{'label': 'Notes', 'external_ref': 'notes_1'}]}]}
+        client.create_checklist.side_effect = [{'id': 'chk_A'}, {'id': 'chk_B'}]
+        client.create_step_capture.side_effect = lambda checklist, *_args, **_kw: {'id': f'step field of {checklist}'}
+        client.create_process.side_effect = lambda body: {'id': body['checklist_id']}
+        orchestrator.kickoff_cache = MagicMock()
+        orchestrator.kickoff_cache.get.side_effect = lambda checklist: [{'id': f'start field of {checklist}', 'label': 'Notes', 'field_type': 'text'}]
+        client.get_run_form_fields.side_effect = lambda run: {'data': {
+            'form_fields': [{'id': f'step field of {run}', 'label': 'Notes', 'field_type': 'text', 'task_id': 't1'}],
+            'ko_form_fields': [{'id': f'start field of {run}', 'label': 'Notes', 'field_type': 'text'}]}}
+
+        orchestrator._phase_pipes(dry_run=False)
+        cards = orchestrator._phase_cards(dry_run=False)
+
+        assert (cards['successful'], cards['errors']) == (2, [])
+        assert [kind for _, kind in ids if 'field' in kind] == ['field'] * 2 + ['step_field'] * 2  # The report counts 'field'
+        assert [call.args[0]['prerun'] for call in client.create_process.call_args_list] == [
+            {'start field of chk_A': 'first'}, {'start field of chk_B': 'first'}]
+        assert [call.args for call in client.update_task_form_field_values.call_args_list] == [
+            ('chk_A', 't1', {'step field of chk_A': 'second'}), ('chk_B', 't1', {'step field of chk_B': 'second'})]
 
 
 class TestProcessStreetFormValues:

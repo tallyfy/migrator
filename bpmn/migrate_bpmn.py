@@ -239,7 +239,7 @@ Examples:
   %(prog)s process.bpmn -o template.json
   
   # Migration with custom config
-  %(prog)s process.bpmn --tags automation bpmn --public
+  %(prog)s process.bpmn --tags automation bpmn
 
 Note: This tool can migrate ~20-30%% of BPMN patterns automatically.
       Complex patterns require manual configuration.
@@ -273,7 +273,7 @@ Note: This tool can migrate ~20-30%% of BPMN patterns automatically.
     parser.add_argument(
         '--public',
         action='store_true',
-        help='Make template public'
+        help='Write "is_public": true into the output file. This script creates no template in Tallyfy'
     )
     
     parser.add_argument(

@@ -23,7 +23,8 @@ from utils.progress_tracker import ProgressTracker
 from utils.validator import MigrationValidator
 from utils.logger_config import setup_logger
 from utils.checkpoint import CheckpointManager
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
+from shared.templates import left_out
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,7 @@ class AsanaMigrationOrchestrator:
         """
         dry_run = dry_run or report_only
         self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
 
         try:
             # Initialize migration
@@ -610,6 +612,7 @@ class AsanaMigrationOrchestrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created_blueprint = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
@@ -721,6 +724,8 @@ class AsanaMigrationOrchestrator:
             'workspace_gid': self.workspace_gid,
             'results': results,
             **self.missing_members.report(),
+            'incomplete_templates': self.tallyfy_client.incomplete_templates,
+            'left_out': self.left_out,
             'validation': self.validator.generate_validation_report(),
             'statistics': self.checkpoint_manager.get_run_statistics(),
             'mappings': self.id_mapper.get_statistics()
@@ -808,7 +813,7 @@ def main():
         # Run migration
         results = orchestrator.run(
             phases=args.phases,
-            dry_run=args.dry_run,
+            dry_run=args.dry_run or dry_run_is_set(),
             resume=args.resume,
             report_only=args.report_only,
             invite_missing_members=args.invite_missing_members

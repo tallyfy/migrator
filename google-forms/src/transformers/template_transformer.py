@@ -54,6 +54,7 @@ class TemplateTransformer:
                 'description': step.get('description', ''),
                 'type': 'task',
                 'fields': self._transform_step_fields(step),
+                'question': step.get('questionItem'),
                 'assignee': self._transform_assignee(step),
                 'due_date': self._transform_due_date(step)
             })

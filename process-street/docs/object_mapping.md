@@ -31,7 +31,7 @@ This document provides a comprehensive mapping between Process Street and Tallyf
 | created_at | created_at | Direct | Timestamp |
 | updated_at | updated_at | Direct | Timestamp |
 | active | is_active | Direct | Boolean |
-| public | is_public | Direct | Boolean default false |
+| public | - | Not sent | In Tallyfy, everybody on the internet can read a public template, so the report names it |
 | folder | category | Create/map categories | Via checklist_categories |
 | form_fields[] | captures[] | Complex mapping | See form field mapping |
 | approvals[] | - | Map to task type | approval_task type |
@@ -61,6 +61,9 @@ This document provides a comprehensive mapping between Process Street and Tallyf
 ## 4. Task/Step Mapping
 
 ### Process Street: Task → Tallyfy: Step
+Tallyfy gets the title, the description, the type and the form fields. The report lists the
+others under `left_out`, in the words of Process Street where it can.
+
 | Process Street Field | Tallyfy Field | Transformation | Notes |
 |---------------------|---------------|----------------|-------|
 | id | external_ref | Store original | Reference |

@@ -144,6 +144,28 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ./migrate.sh --invite-missing-members
 ```
 
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the labels of a pipe, the phases that a card can move to, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+
+The template of a public pipe is not public. In Tallyfy, everybody on the internet can read a public template. The list names it, and you can make it public yourself.
+
+### A template without all of its steps
+
+The migration creates a template and then its steps, one by one. When a step fails, the steps after it are not sent, and the template stays in Tallyfy without them. The migration doesn't count that pipe as migrated, and no process starts from it. The report names the pipe and the reason under `errors`, in the results of the phase. With `continue_on_error: false` the migration stops at that pipe and writes no report. The log names the pipe.
+
+### Two fields of the start form with the same label
+
+A value from the start form goes into the kick-off field that has its label. When two fields of the start form have the same label, nobody can tell which one a value belongs to. A card that has a value in one of them doesn't become a process. The report has an entry for it under `errors`, in the results of the phase, with the label. With `continue_on_error: false` the migration stops at that card and writes no report. The log has the label.
+
+Give the two fields different labels in Pipefy, and start the migration again. A second run creates every template and every process again, also the complete ones. Delete those of the first run in Tallyfy before you start it. Otherwise you have them twice.
+
+### A value that Tallyfy has no place for
+
+A field in Tallyfy only takes its own choices. A card can have a choice that the field doesn't have any more. With such a choice in the start form, the card doesn't become a process. With one in a phase, the process is there, but without the values of the phases. In both cases the card counts as failed, and the report names the card and the choice under `errors`, in the results of the phase.
+
+When two choices of a field have the same text, the field in Tallyfy gets the first of them. The process shows the same text either way.
+
 ## What Gets Migrated
 
 ### ✅ Successfully Migrated
@@ -155,7 +177,6 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 2. **Pipes → Checklists**
    - Pipe name and description
-   - Public/private settings
    - Basic member assignments
 
 3. **Phases → Step Groups**
@@ -165,11 +186,8 @@ The migration can also send the invitations itself. Everyone it invites gets an 
      3. Exit/routing decision step
 
 4. **Cards → Processes**
-   - Card title and description
-   - Assignees
-   - Due dates
-   - Current status (active/completed)
-   - Labels as tags
+   - Card title
+   - Values of the start form and of the phases
 
 5. **Fields → field (Basic Types)**
    - Short text → Text input
@@ -180,16 +198,15 @@ The migration can also send the invitations itself. Everyone it invites gets an 
    - Email → Email input
    - Checkbox → Yes/No
 
-6. **Comments**
-   - Text content
-   - Author attribution
-   - Timestamps
-
-7. **Attachments**
-   - Files < 100MB directly
-   - Files > 100MB via S3 links
-
 ## ⚠️ What Does NOT Get Migrated
+
+### Not done yet
+
+These parts of a card don't come along yet ([#30](https://github.com/tallyfy/migrator/issues/30)):
+
+- The comments and the attachments
+- The description, the assignees, the due date and the labels
+- The phase that the card is in. Each process starts at its first step.
 
 ### ❌ Not Supported - No Workaround
 

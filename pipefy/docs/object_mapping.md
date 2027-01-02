@@ -40,10 +40,10 @@ This document provides comprehensive field-level mapping between Pipefy and Tall
 | start_form_fields[] | captures[] | Field mapping | Initial form |
 | labels[] | tags[] | Direct | Categorization |
 | members[] | participants[] | User mapping | Access control |
-| public | is_public | Direct | Boolean |
+| public | - | Not sent | In Tallyfy, everybody on the internet can read a public template, so the report names it |
 | anyone_can_create_card | config.public_submission | Direct | Boolean |
 | expiration_time_by_unit | config.sla | Convert to minutes | SLA tracking |
-| expiration_unit | - | Used in conversion | hour/day/month |
+| expiration_unit | - | Used in conversion | In seconds: 60, 3600 or 86400 |
 | created_at | created_at | Direct | Timestamp |
 | updated_at | updated_at | Direct | Timestamp |
 | icon | icon | Map icon names | Limited set |

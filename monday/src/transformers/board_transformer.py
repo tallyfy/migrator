@@ -6,6 +6,9 @@ from .field_transformer import FieldTransformer
 
 logger = logging.getLogger(__name__)
 
+# Columns that Monday fills in by itself
+SYSTEM_COLUMNS = ['name', 'creation_log', 'last_updated', 'auto_number', 'item_id']
+
 
 class BoardTransformer:
     """Transform Monday.com boards to Tallyfy blueprints.
@@ -57,6 +60,13 @@ class BoardTransformer:
             }
         }
         
+        # A Kanban or timeline view doesn't show each column in a step
+        asked = {field.get('alias') for step in [{'form_fields': blueprint['kick_off_form']}, *blueprint['steps']]
+                 for field in step.get('form_fields', [])}
+        blueprint['columns_not_asked'] = [
+            self.field_transformer.transform_column(column) for column in board.get('columns', [])
+            if column.get('type') not in SYSTEM_COLUMNS and f"monday_{column.get('id', '')}" not in asked]
+        
         # Add workflow rules based on automations (if available)
         if board.get('automations'):
             blueprint['rules'] = self._document_automations(board['automations'])
@@ -106,7 +116,7 @@ class BoardTransformer:
         Returns:
             Formatted description
         """
-        description = board.get('description', '')
+        description = board.get('description') or ''
         
         # Add paradigm shift warning based on view type
         if primary_view == 'kanban':
@@ -460,7 +470,7 @@ This board used Table view in Monday.com. In Tallyfy:
             column_type = column.get('type', '')
             
             # Skip system columns
-            if column_type in ['name', 'creation_log', 'last_updated', 'auto_number', 'item_id']:
+            if column_type in SYSTEM_COLUMNS:
                 continue
             
             # Transform column to field
@@ -592,15 +602,13 @@ This board used Table view in Monday.com. In Tallyfy:
         Returns:
             Tallyfy permission configuration
         """
-        permissions = board.get('permissions', {})
-        
         # Map Monday.com permissions to Tallyfy
         return {
             'visibility': 'private' if board.get('board_kind') == 'private' else 'organization',
             'admins': [],  # Would need to map from board owners
             'members': [],  # Would need to map from board members
             'viewers': [],  # Would need to map from board viewers
-            'can_edit': permissions.get('everyone_can_edit', False)
+            'can_edit': board.get('permissions') == 'everyone'
         }
     
     def _document_automations(self, automations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

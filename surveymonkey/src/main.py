@@ -33,6 +33,8 @@ from src.utils.logger_config import setup_logger
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
 from shared.missing_members import add_invite_switch, dry_run_is_set, one_per_person
+from shared.tallyfy_queries import refusal_reason
+from shared.templates import left_out
 
 logger = setup_logger(__name__)
 
@@ -63,13 +65,14 @@ class SurveyMonkeyMigrator:
             self.field_transformer,
             self.ai_client
         )
-        self.instance_transformer = InstanceTransformer(self.ai_client)
+        self.instance_transformer = InstanceTransformer(self.ai_client, self.field_transformer.clean_heading)
 
         # Kick-off field definitions per template, fetched once and reused. The
         # launch payload must be keyed by each field's timeline_id, which only
         # the target template knows.
         self.kickoff_fields = KickoffFieldCache(self.tallyfy)
         self.user_transformer = UserTransformer()
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
         self.missing_members = self.tallyfy.missing_members(
             config.get('invite_missing_members', False), self.dry_run
         )
@@ -87,6 +90,7 @@ class SurveyMonkeyMigrator:
         self.stats = {
             'start_time': datetime.now(),
             'surveys_migrated': 0,
+            'responses_found': 0,
             'responses_migrated': 0,
             'users_migrated': 0,
             'errors': []
@@ -206,6 +210,7 @@ class SurveyMonkeyMigrator:
 
                     survey['response_count'] = response_count
                     discovery['total_responses'] += response_count
+                    self.stats['responses_found'] += response_count
 
                     # Count questions
                     question_count = 0
@@ -374,6 +379,7 @@ class SurveyMonkeyMigrator:
                         for field in (blueprint.get('kickoff_form') or {}).get('fields', [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     result = self.tallyfy.create_checklist(
                         blueprint['name'],
                         blueprint.get('description', ''),
@@ -419,8 +425,7 @@ class SurveyMonkeyMigrator:
         all_responses = []
         for survey in surveys[:5]:  # Sample first 5 surveys
             try:
-                responses = self.surveymonkey.get_survey_responses(survey['id'], per_page=50)
-                all_responses.extend(responses.get('data', []))
+                all_responses.extend(self.surveymonkey.get_all_survey_responses(survey['id']))
             except Exception as e:
                 logger.warning(f"Could not fetch responses from survey {survey['id']}: {e}")
 
@@ -452,10 +457,10 @@ class SurveyMonkeyMigrator:
         instance_mapping = {}
         surveys = discovery_data.get('surveys', [])
 
-        # Limit responses per survey for performance
-        max_responses_per_survey = self.config.get('max_responses_per_survey', 50)
+        # None means all of them
+        max_responses_per_survey = self.config.get('max_responses_per_survey')
 
-        logger.info(f"Migrating responses (max {max_responses_per_survey} per survey)...\n")
+        logger.info(f"Migrating responses (max {max_responses_per_survey or 'all'} per survey)...\n")
 
         for survey in surveys:
             survey_id = survey.get('id')
@@ -471,16 +476,18 @@ class SurveyMonkeyMigrator:
             try:
                 # Get responses
                 logger.info(f"Fetching responses for: {survey_title}")
-                responses = self.surveymonkey.get_survey_responses(
-                    survey_id, per_page=max_responses_per_survey
-                )
-                response_items = responses.get('data', [])
+                response_items = self.surveymonkey.get_all_survey_responses(survey_id)[:max_responses_per_survey]
 
                 if not response_items:
                     logger.info(f"  - No responses to migrate")
                     continue
 
                 logger.info(f"  - Found {len(response_items)} responses")
+
+                left = survey.get('response_count', 0) - len(response_items)
+                if left > 0:
+                    self.stats['errors'].append(
+                        f"{survey_title}: {left} more responses are not migrated. A run takes {len(response_items)} of a survey.")
 
                 if self.dry_run:
                     logger.info(f"    [DRY RUN] Would create {len(response_items)} processes")
@@ -494,22 +501,18 @@ class SurveyMonkeyMigrator:
                     kickoff_fields = self.kickoff_fields.require(blueprint_id)
                 except KickoffFieldError as e:
                     logger.error(f"  - Cannot migrate responses for {survey_title}: {e}")
-                    self.stats['errors'].append(f"Response migration: {e}")
+                    self.stats['errors'].append(f"{survey_title}: {e}")
                     continue
 
-                # Transform responses
-                processes = self.instance_transformer.transform_batch(
-                    response_items,
-                    blueprint_id,
-                    survey,  # Pass full survey structure for question mapping
-                    kickoff_fields
-                )
-
-                # Create processes in Tallyfy
-                for idx, process in enumerate(processes):
-                    response_id = response_items[idx].get('id', f"response_{idx}")
+                # Create a process for each response
+                for idx, response in enumerate(response_items):
+                    response_id = response.get('id', f"response_{idx}")
 
                     try:
+                        # The survey has the headings of the questions
+                        process = self.instance_transformer.transform(response, blueprint_id, survey, kickoff_fields)
+                        for answer in process['unplaced']:
+                            self.stats['errors'].append(f"Response {response_id}: Tallyfy has no place for this answer. {answer}")
                         result = self.tallyfy.create_run(
                             process['checklist_id'],
                             process['name'],
@@ -519,8 +522,8 @@ class SurveyMonkeyMigrator:
                         self.stats['responses_migrated'] += 1
                         logger.info(f"    Created process for response {response_id[:8]}")
                     except Exception as e:
-                        logger.error(f"    Failed to create process: {e}")
-                        self.stats['errors'].append(f"Response migration: {e}")
+                        logger.error(f"    Failed to migrate response {response_id[:8]}: {e}")
+                        self.stats['errors'].append(f"Response {response_id}: {refusal_reason(e)}")
 
                     # Add delay to avoid rate limits
                     if idx % 10 == 0:
@@ -528,7 +531,7 @@ class SurveyMonkeyMigrator:
 
             except Exception as e:
                 logger.error(f"Failed to migrate responses for {survey_title}: {e}")
-                self.stats['errors'].append(f"Response migration: {e}")
+                self.stats['errors'].append(f"{survey_title}: {e}")
 
         logger.info(f"\nInstance migration complete: {len(instance_mapping)} responses migrated")
 
@@ -607,9 +610,12 @@ class SurveyMonkeyMigrator:
             'statistics': {
                 'surveys_migrated': self.stats['surveys_migrated'],
                 'responses_migrated': self.stats['responses_migrated'],
+                'responses_not_migrated': max(0, self.stats['responses_found'] - self.stats['responses_migrated']),
                 'users_migrated': self.stats['users_migrated']
             },
             **self.missing_members.report(),
+            'incomplete_templates': self.tallyfy.incomplete_templates,
+            'left_out': self.left_out,
             'validation': validation_results,
             'errors': self.stats['errors'],
             'ai_enhanced': bool(self.ai_client)
@@ -641,7 +647,7 @@ def main():
         'anthropic_api_key': os.getenv('ANTHROPIC_API_KEY'),
         'dry_run': args.dry_run or dry_run_is_set(),
         'invite_missing_members': args.invite_missing_members,
-        'max_responses_per_survey': int(os.getenv('MAX_RESPONSES_PER_SURVEY', '50'))
+        'max_responses_per_survey': int(os.getenv('MAX_RESPONSES_PER_SURVEY') or 0) or None
     }
 
     # Validate required configuration
@@ -674,6 +680,7 @@ def main():
         print(f"Users Migrated: {report['statistics']['users_migrated']}")
         print(f"Missing Members: {len(report['missing_members'])}")
         print(f"Errors: {len(report['errors'])}")
+        print(f"Responses Not Migrated: {report['statistics']['responses_not_migrated']}")
 
         sys.exit(0 if report['status'] == 'completed' else 1)
 

@@ -103,6 +103,24 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ./migrate.sh --invite-missing-members
 ```
 
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the assignee, the deadline and the conditions of a step, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. Neither shows the headers of a webhook, a part that is called a token or a password, or what comes after the question mark in an address. They do show the address of a webhook, and with some services nobody needs more than that to use it. So keep both files to yourself. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+
+### A template without all of its steps
+
+The migration creates a template and then its steps, one by one. When a step fails, the others are still sent, and the template stays in Tallyfy without that step. The migration doesn't count such a template as migrated and starts no process from it. The report names the template, the step and the reason under `incomplete_templates`. A template for which Kissflow gave no steps at all is there too. A dry run creates nothing, so it can't tell you about either.
+
+### Running items
+
+For now, no item that runs in Kissflow becomes a process in Tallyfy ([#30](https://github.com/tallyfy/migrator/issues/30)). The migration adds a required field "Process Title" to the start form of each process, and it doesn't fill that field yet. So Tallyfy refuses the process. The values of an item on a board don't fit the names of the fields yet. The report counts these items as failed, and the log has the reasons. An item whose template wasn't created is only in the log.
+
+### Running the migration a second time
+
+A second run creates every template again, also the complete ones. Delete the templates of the first run in Tallyfy before you start it. Otherwise you have them twice.
+
+The same goes after a run that stopped midway, also with `--resume`.
+
 ## 🏗️ Architecture
 
 ### Migration Phases
@@ -110,7 +128,7 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 2. **Users & Groups**: Match people to Tallyfy members and list who is missing
 3. **Datasets**: Transform master data to reference data
 4. **Templates**: Convert Processes, Boards, Apps to Blueprints
-5. **Instances**: Migrate running instances
+5. **Instances**: No running item becomes a process yet, see "Running items"
 6. **Validation**: Verify migration completeness
 
 ### Key Components

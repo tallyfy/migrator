@@ -23,6 +23,7 @@ from shared.capture_shapes import normalize_captures
 from shared.missing_members import MissingMembers
 from shared.organization_id import require_organization_id
 from shared.tallyfy_queries import row_count
+from shared.templates import post_template_with_steps
 
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,9 @@ class TallyfyClient:
             'X-Tallyfy-Client': 'APIClient'
         })
         
+        # The templates that Tallyfy has without all of their steps, for the report.
+        self.incomplete_templates: List[Dict[str, str]] = []
+
         # Rate limiting
         self.last_request_time = 0
         self.min_request_interval = 0.5  # 2 requests per second
@@ -155,101 +159,17 @@ class TallyfyClient:
             Created checklist
         """
         data = {
-            'id': self._generate_id('chk'),
-            'title': name[:250],  # Max 250 chars
-            'summary': description[:2000],  # Max 2000 chars
-            'organization_id': self.organization_id,
-            'status': 'active',
-            'is_template': True
+            'title': name,
+            'summary': description,
         }
-        
+
         # Kick-off fields ride a `prerun` array on this create body. api-v2
         # serves no `preruns` store route, so they cannot be added afterwards --
         # if they are not here, they are never created at all.
         if prerun:
             data['prerun'] = self.build_prerun_fields(prerun)
+        return post_template_with_steps(self._query, data, steps or [], self.incomplete_templates)
 
-        checklist = self._make_request('POST', '/checklists', json=data)['data']
-        
-        # Add steps if provided -- flatten phase groups whose tasks are
-        # nested under a 'steps' key so every task reaches the API.
-        if steps:
-            flat_steps = []
-            for step in steps:
-                if step.get('type') == 'group' and step.get('steps'):
-                    flat_steps.append(step)
-                    flat_steps.extend(step['steps'])
-                else:
-                    flat_steps.append(step)
-            for idx, step in enumerate(flat_steps):
-                self.add_step_to_checklist(checklist['id'], step, position=idx)
-        
-        return checklist
-    
-    def add_step_to_checklist(self, checklist_id: str, step_data: Dict,
-                             position: int = 0) -> Dict[str, Any]:
-        """Add a step to a checklist"""
-        data = {
-            'id': self._generate_id('stp'),
-            'title': step_data.get('name', 'Untitled Step')[:600],  # Max 600 chars
-            'description': step_data.get('description', ''),
-            'task_type': step_data.get('type', 'task'),  # task, approval, expiring
-            'position': position,
-            'checklist_id': checklist_id
-        }
-        
-        # Add form fields if present
-        fields = step_data.get('fields') or step_data.get('form_fields')
-        if fields:
-            data['captures'] = normalize_captures(self._transform_fields(fields))
-        
-        return self._make_request('POST', f'/checklists/{checklist_id}/steps', json=data)
-    
-    def _transform_fields(self, fields: List[Dict]) -> List[Dict]:
-        """Transform field definitions to Tallyfy format"""
-        captures = []
-        
-        for field in fields:
-            field_type = field.get('type', 'text')
-            
-            # Map to correct Tallyfy field type
-            if field_type not in self.FIELD_TYPES:
-                # Map common incorrect types
-                mappings = {
-                    'short_text': 'text',
-                    'long_text': 'textarea',
-                    'radio_buttons': 'radio',
-                    'checklist': 'multiselect',
-                    'file_upload': 'file',
-                    'assignee_picker': 'assignees_form',
-                    'number': 'text'  # No number type, use text with validation
-                }
-                field_type = mappings.get(field_type, 'text')
-            
-            capture = {
-                'id': self._generate_id('cap'),
-                'field_type': field_type,
-                'label': field.get('label', 'Field'),
-                'required': field.get('required', False),
-                'guidance': field.get('help_text', '')
-            }
-            
-            # Add validation for number fields
-            if field.get('type') == 'number':
-                capture['field_validation'] = 'numeric'
-            elif field_type == 'email':
-                capture['field_validation'] = 'email'
-            elif field.get('validation'):
-                capture['field_validation'] = field['validation']
-            
-            # Add options for select fields
-            if field_type in ['dropdown', 'radio', 'multiselect']:
-                capture['options'] = field.get('options', [])
-            
-            captures.append(capture)
-        
-        return captures
-    
     @staticmethod
     def build_prerun_fields(captures: Any) -> List[Dict[str, Any]]:
         """

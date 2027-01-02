@@ -18,7 +18,8 @@ from .utils.progress_tracker import ProgressTracker
 from .utils.validator import Validator
 from .utils.checkpoint_manager import CheckpointManager
 from .utils.error_handler import ErrorHandler
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
+from shared.templates import left_out
 
 # Configure logging
 logging.basicConfig(
@@ -48,6 +49,7 @@ class MondayMigrator:
         self.dry_run = dry_run
         self.report_only = report_only
         self.missing_members = tallyfy_client.missing_members(invite_missing_members, dry_run)
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
         
         # Initialize components
         self.board_transformer = BoardTransformer()
@@ -386,6 +388,7 @@ class MondayMigrator:
                             field for field in (blueprint.get('kick_off_form') or [])
                             if field
                         ]
+                        self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                         created_blueprint = self.tallyfy.create_blueprint(
                             name=blueprint['name'],
                             description=blueprint.get('description', ''),
@@ -697,7 +700,7 @@ class MondayMigrator:
         # Check column types
         for column in board.get('columns', []):
             col_type = column.get('type')
-            if col_type in ['formula', 'mirror', 'board-relation', 'dependency']:
+            if col_type in ['formula', 'mirror', 'board_relation', 'dependency']:
                 complexity_score += 5
             elif col_type in ['timeline', 'location', 'world_clock']:
                 complexity_score += 3
@@ -755,6 +758,8 @@ class MondayMigrator:
                 }
             },
             **self.missing_members.report(),
+            'incomplete_templates': self.tallyfy.incomplete_templates,
+            'left_out': self.left_out,
             'validation': validation_results,
             'errors': [],
             'id_mappings': self.id_mapper.get_all_mappings() if not self.dry_run else {}
@@ -847,7 +852,7 @@ def main():
         migrator = MondayMigrator(
             monday_client=monday_client,
             tallyfy_client=tallyfy_client,
-            dry_run=args.dry_run,
+            dry_run=args.dry_run or dry_run_is_set(),
             report_only=args.report_only,
             invite_missing_members=args.invite_missing_members
         )

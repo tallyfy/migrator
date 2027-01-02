@@ -23,7 +23,8 @@ from src.utils.progress_tracker import ProgressTracker
 from src.utils.validator import Validator
 from src.utils.checkpoint_manager import CheckpointManager
 from src.utils.error_handler import ErrorHandler
-from shared.missing_members import add_invite_switch
+from shared.missing_members import add_invite_switch, dry_run_is_set
+from shared.templates import left_out
 
 # Configure logging
 logging.basicConfig(
@@ -62,6 +63,7 @@ class KissflowMigrator:
             api_token=config['tallyfy']['api_token'],
             organization_id=config['tallyfy']['organization_id']
         )
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
         self.missing_members = self.tallyfy_client.missing_members(
             config.get('invite_missing_members', False), self.dry_run
         )
@@ -373,6 +375,7 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created_blueprint = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
@@ -432,6 +435,7 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
@@ -463,6 +467,7 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
@@ -501,6 +506,7 @@ class KissflowMigrator:
                         field for field in (blueprint.get('kick_off_form') or [])
                         if field
                     ]
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     created = self.tallyfy_client.create_blueprint(
                         name=blueprint['name'],
                         description=blueprint['description'],
@@ -730,6 +736,14 @@ class KissflowMigrator:
             f.write("-" * 40 + "\n")
             f.write(json.dumps(self.missing_members.report(), indent=2))
             
+            f.write("\n\nINCOMPLETE TEMPLATES\n")
+            f.write("-" * 40 + "\n")
+            f.write(json.dumps({'incomplete_templates': self.tallyfy_client.incomplete_templates}, indent=2))
+
+            f.write("\n\nLEFT OUT OF THE TEMPLATES\n")
+            f.write("-" * 40 + "\n")
+            f.write(json.dumps({'left_out': self.left_out}, indent=2))
+
             if self.stats['errors']:
                 f.write("\n\nERRORS ENCOUNTERED\n")
                 f.write("-" * 40 + "\n")
@@ -764,7 +778,7 @@ def main():
         config = json.load(f)
     
     # Override with command line arguments
-    config['dry_run'] = args.dry_run
+    config['dry_run'] = args.dry_run or dry_run_is_set()
     config['report_only'] = args.report_only
     config['instance_limit'] = args.instance_limit
     config['invite_missing_members'] = args.invite_missing_members

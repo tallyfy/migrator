@@ -271,7 +271,11 @@ class ProcessStreetClient:
         
         # Fetch related data
         workflow['tasks'] = self.get_workflow_tasks(workflow_id)
-        workflow['form_fields'] = self.get_workflow_form_fields(workflow_id)
+        
+        # A field names its task. One without a task of this workflow is asked at the start.
+        tasks = {task.get('id'): task for task in workflow['tasks']}
+        for field in self.get_workflow_form_fields(workflow_id):
+            tasks.get(field.get('taskId'), workflow).setdefault('formFields', []).append(field)
         
         return workflow
     

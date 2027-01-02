@@ -111,7 +111,7 @@ def test_create_process_sends_prerun_key(vendor):
 
     with patch_checklist_fetch(client), patch.object(client.session, 'post') as mock_post:
         mock_post.return_value.raise_for_status.return_value = None
-        mock_post.return_value.json.return_value = {}
+        mock_post.return_value.json.return_value = {'data': {}}
         client.create_process('checklist-1', 'My Process', {TIMELINE_ID: 'Acme Corp'})
 
     assert_prerun_contract(mock_post.call_args.kwargs['json'])
@@ -124,7 +124,7 @@ def test_create_process_converts_a_list_into_an_object(vendor):
 
     with patch_checklist_fetch(client), patch.object(client.session, 'post') as mock_post:
         mock_post.return_value.raise_for_status.return_value = None
-        mock_post.return_value.json.return_value = {}
+        mock_post.return_value.json.return_value = {'data': {}}
         client.create_process(
             'checklist-1', 'My Process',
             [{'field_id': TIMELINE_ID, 'value': 'Acme Corp'}],
@@ -139,7 +139,7 @@ def test_process_data_client_sends_prerun_key(vendor):
     with patch.object(client_cls, '_authenticate', return_value=None):
         client = client_cls('https://api.example.com', 'id', 'secret', 'org', 'slug')
 
-    with patch.object(client_cls, '_make_request', return_value={}) as mock_request:
+    with patch.object(client_cls, '_make_request', return_value={'data': {}}) as mock_request:
         client.create_process({
             'checklist_id': 'checklist-1',
             'prerun': {TIMELINE_ID: 'Acme Corp'},
@@ -155,7 +155,7 @@ def test_process_data_client_rewrites_the_legacy_key(vendor):
     with patch.object(client_cls, '_authenticate', return_value=None):
         client = client_cls('https://api.example.com', 'id', 'secret', 'org', 'slug')
 
-    with patch.object(client_cls, '_make_request', return_value={}) as mock_request:
+    with patch.object(client_cls, '_make_request', return_value={'data': {}}) as mock_request:
         client.create_process({
             'checklist_id': 'checklist-1',
             'prerun_data': {TIMELINE_ID: 'Acme Corp'},
@@ -170,7 +170,7 @@ def test_process_data_client_converts_a_list_into_an_object(vendor):
     with patch.object(client_cls, '_authenticate', return_value=None):
         client = client_cls('https://api.example.com', 'id', 'secret', 'org', 'slug')
 
-    with patch.object(client_cls, '_make_request', return_value={}) as mock_request:
+    with patch.object(client_cls, '_make_request', return_value={'data': {}}) as mock_request:
         client.create_process({
             'checklist_id': 'checklist-1',
             'prerun': [{'field_id': TIMELINE_ID, 'value': 'Acme Corp'}],

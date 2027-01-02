@@ -53,7 +53,7 @@ rather than being logged and skipped.
 import logging
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from .prerun_encoder import EMAIL_REGEX, PrerunEncodingError, encode_field_value, resolve_capture
+from .prerun_encoder import EMAIL_REGEX, PrerunEncodingError, encode_field_value, lost_choices, resolve_capture
 
 logger = logging.getLogger(__name__)
 
@@ -406,6 +406,12 @@ def build_task_form_field_payloads(
                 'includes task_id for every field.'
             )
 
+        # In the log only, a choice that the field doesn't have would be lost beside one that it has.
+        lost = lost_choices(raw_value, field) if strict else []
+        if lost:
+            unresolved += lost
+            continue
+
         encoded = encode_field_value(raw_value, field, **options)
 
         # The encoder returns None when it cannot represent the value -- a
@@ -450,7 +456,7 @@ def build_task_form_field_payloads(
         ]
         raise UnresolvedFormFieldError(
             f'{len(unresolved)} form-field value(s) could not be matched to a field on '
-            f'the target process and would be silently discarded: '
+            f'the target process, or to one of its choices, and would be silently discarded: '
             f'{sorted(map(str, unresolved))}. Available fields: {available}',
             unresolved,
         )

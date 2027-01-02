@@ -45,6 +45,7 @@ if REPO_ROOT not in sys.path:
 from shared.capture_shapes import (  # noqa: E402
     CAPTURE_FIELD_TYPES,
     normalize_capture,
+    read_capture,
     normalize_captures,
 )
 
@@ -154,8 +155,13 @@ class TestNormalizeCapture:
 
     def test_every_declared_field_type_survives(self):
         for field_type in CAPTURE_FIELD_TYPES:
-            out = normalize_capture({'label': 'X', 'field_type': field_type})
+            out = normalize_capture({'label': 'X', 'field_type': field_type, 'options': ['A', 'B']})
             assert out['field_type'] == field_type
+
+    def test_a_radio_has_two_options_or_is_a_dropdown(self):
+        """Tallyfy refuses a radio with one option."""
+        assert normalize_capture({'label': 'X', 'type': 'radio', 'options': ['A', 'B']})['field_type'] == 'radio'
+        assert normalize_capture({'label': 'X', 'type': 'radio', 'options': ['A']})['field_type'] == 'dropdown'
 
     def test_label_is_always_present(self):
         """`label` is `required` -- a missing one is a 422, not a default."""
@@ -177,6 +183,26 @@ class TestNormalizeCapture:
         out = normalize_capture({'label': 'X', 'required': True, 'is_required': False})
         assert out['required'] is True
 
+    @pytest.mark.parametrize('rules, sent', [
+        ('email|required', ['email']), ('numeric|min:1|max:10|required', ['numeric', 'min:1', 'max:10']), ('max:255', ['max:255']),
+        ('required', None), ('date', None), ('numeric|min:-5|max:0.5', ['numeric']), (r'regex:^[\d\s]+$|required', None),
+        ('emails', None), (['url'], ['url']), (None, None), ('numeric|max:10', ['numeric']), ('email|min:5', ['email']), ('min:5', ['min:5']),
+        ('max:9|url|min:2', ['url', 'min:2', 'max:9']), ('min:2|max:9', ['string', 'min:2', 'max:9']), ('numeric|integer', ['numeric']),
+    ])
+    def test_the_rules_for_an_answer_are_a_list_that_tallyfy_takes(self, rules, sent):
+        """The app finds them by their place. After ``numeric`` it wants both limits, or none."""
+        field = normalize_capture({'type': 'text', 'label': 'L', 'field_validation': rules})
+        assert field.get('field_validation') == sent
+
+    @pytest.mark.parametrize('kind, rules, named', [
+        ('textarea', 'max:500', ['max:500']), ('email', 'email|required', None), ('email', 'email|max:50', ['max:50']),
+        ('date', 'date', None), ('select', 'numeric', ['numeric']), ('number', 'min:5', ['min:5']),
+    ])
+    def test_a_rule_that_tallyfy_does_not_follow_is_named(self, kind, rules, named):
+        sent, rest = read_capture({'type': kind, 'label': 'L', 'validation': rules, 'options': ['A']})
+        assert sent.get('field_validation') == (['numeric'] if kind == 'number' else None)
+        assert rest.get('validation') == named
+
     def test_options_are_lifted_from_config_and_rekeyed(self):
         out = normalize_capture({
             'label': 'Plan', 'type': 'select',
@@ -184,7 +210,7 @@ class TestNormalizeCapture:
                                    {'value': 8, 'label': 'Enterprise'}]},
         })
         assert out['options'] == [{'id': 7, 'text': 'Pro'}, {'id': 8, 'text': 'Enterprise'}]
-        assert 'options' not in out['config'], 'options must not be sent twice'
+        assert 'config' not in out, 'options must not be sent twice'
 
     def test_option_ids_are_integers_even_when_the_source_uses_slugs(self):
         """`options.*.id` is `required|integer`; a slug id is a 422."""
@@ -411,7 +437,7 @@ class TestAliasesCoverWhatTheTransformersActuallyEmit:
                         mapping = ast.literal_eval(stmt.value)
 
         emitted = mapping.get(source, 'text')
-        final = normalize_capture({'label': 'X', 'type': emitted})['field_type']
+        final = normalize_capture({'label': 'X', 'type': emitted, 'options': ['A', 'B']})['field_type']
         assert final == expected, (
             f'Pipefy {source!r} -> transformer {emitted!r} -> Tallyfy {final!r}, '
             f'expected {expected!r}'
@@ -513,7 +539,7 @@ class TestStepCaptureWireContract:
     def test_posts_to_the_route_nested_under_both_ids(self, vendor):
         client_cls, client = build_client(vendor)
 
-        with patch.object(client_cls, '_make_request', return_value={}) as request:
+        with patch.object(client_cls, '_make_request', return_value={'data': {}}) as request:
             client.create_step_capture('chk_1', 'step_9', {'label': 'Notes', 'type': 'textarea'})
 
         method, endpoint = request.call_args.args[:2]
@@ -527,7 +553,7 @@ class TestStepCaptureWireContract:
     def test_body_satisfies_create_capture_request(self, vendor):
         client_cls, client = build_client(vendor)
 
-        with patch.object(client_cls, '_make_request', return_value={}) as request:
+        with patch.object(client_cls, '_make_request', return_value={'data': {}}) as request:
             client.create_step_capture(
                 'chk_1', 'step_9',
                 {'label': 'Plan', 'type': 'select',
@@ -546,7 +572,7 @@ class TestStepCaptureWireContract:
     def test_missing_ids_raise_before_any_request(self, vendor):
         client_cls, client = build_client(vendor)
 
-        with patch.object(client_cls, '_make_request', return_value={}) as request:
+        with patch.object(client_cls, '_make_request', return_value={'data': {}}) as request:
             with pytest.raises(ValueError):
                 client.create_step_capture('', 'step_9', {'label': 'X'})
             with pytest.raises(ValueError):
@@ -577,7 +603,6 @@ class TestStepCaptureWireContract:
 
         assert prerun == [{
             'label': 'Plan',
-            'config': {},
             'field_type': 'dropdown',
             'required': False,
             'options': [{'id': 1, 'text': 'Gold'}],

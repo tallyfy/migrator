@@ -101,6 +101,16 @@ class TestFieldTransformer(unittest.TestCase):
         self.assertTrue(result.get('readonly'))
         self.assertIn('Calculated', result['description'])
     
+    def test_a_long_text_has_room_for_it(self):
+        """A short text takes 200 characters in Tallyfy."""
+        self.assertEqual(self.transformer.transform_column({'id': 'c1', 'title': 'Notes', 'type': 'long_text'})['type'], 'textarea')
+
+    def test_a_connected_board_gives_no_choices(self):
+        """Tallyfy can't read another board, so somebody writes the name of its item."""
+        column = {'id': 'c1', 'title': 'Order', 'type': 'board_relation', 'settings_str': json.dumps({'boardIds': [7]})}
+        result = self.transformer.transform_column(column)
+        self.assertEqual((result['type'], result['other_board']), ('text', {'boardIds': [7]}))
+
     def test_column_value_transformation(self):
         """Test column value transformation."""
         # Test checkbox value
@@ -227,9 +237,7 @@ class TestBoardTransformer(unittest.TestCase):
             'id': '111',
             'name': 'Private Board',
             'board_kind': 'private',
-            'permissions': {
-                'everyone_can_edit': False
-            },
+            'permissions': 'owners',
             'groups': [],
             'columns': []
         }
@@ -238,6 +246,17 @@ class TestBoardTransformer(unittest.TestCase):
         
         self.assertEqual(result['permissions']['visibility'], 'private')
         self.assertFalse(result['permissions']['can_edit'])
+        
+        result = self.transformer.transform_board_to_blueprint({**board, 'permissions': 'everyone'})
+        self.assertTrue(result['permissions']['can_edit'])
+    
+    def test_a_board_without_a_description(self):
+        """monday gives null for it."""
+        board = {'id': '111', 'name': 'Sales', 'description': None, 'permissions': 'everyone', 'groups': [], 'columns': []}
+        
+        result = self.transformer.transform_board_to_blueprint(board)
+        
+        self.assertNotIn('None', result['description'])
 
 
 class TestUserTransformer(unittest.TestCase):

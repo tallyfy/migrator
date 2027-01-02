@@ -15,6 +15,7 @@ _sys.path.insert(
 from shared.capture_shapes import normalize_captures
 from shared.missing_members import MissingMembers
 from shared.tallyfy_queries import member_by_email
+from shared.templates import post_template_with_steps
 
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -52,6 +53,8 @@ class TallyfyClient:
         self.organization_id = organization_id
         self.base_url = base_url.rstrip('/')
         self.session = self._create_session()
+        # For the report: each step that Tallyfy refused, with its template and the reason.
+        self.incomplete_templates: List[Dict[str, str]] = []
         
     def _create_session(self) -> requests.Session:
         """Create HTTP session with retry strategy."""
@@ -164,10 +167,9 @@ class TallyfyClient:
             Created blueprint object
         """
         data = {
-            'name': name,
-            'description': description,
-            'organization_id': self.organization_id,
-            'steps': steps or []
+            'title': name,
+            'summary': description,
+            'organization_id': self.organization_id
         }
 
         # Kick-off fields ride a `prerun` array on this create body. There is
@@ -176,10 +178,8 @@ class TallyfyClient:
         # against at launch. The wire key is `prerun`, not `kick_off_form`.
         if prerun:
             data['prerun'] = self.build_prerun_fields(prerun)
-            
-        response = self.session.post(f"{self.base_url}/organizations/{self.organization_id}/checklists", json=data)
-        response.raise_for_status()
-        return response.json()
+
+        return post_template_with_steps(self._query, data, steps or [], self.incomplete_templates)
     
     def create_process(self, checklist_id: str, name: str,
                       data: Optional[Dict] = None) -> Dict[str, Any]:
@@ -215,7 +215,7 @@ class TallyfyClient:
             
         response = self.session.post(f"{self.base_url}/organizations/{self.organization_id}/runs", json=payload)
         response.raise_for_status()
-        return response.json()
+        return response.json()['data']
     
     def update_task(self, task_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
         """Update a task.

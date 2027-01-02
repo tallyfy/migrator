@@ -248,6 +248,9 @@ class FieldTransformer:
             if validation.get('pattern'):
                 rules.append(f"regex:{validation['pattern']}")
             
+            if validation.get('min_value') or validation.get('max_value'):
+                rules.append('numeric')  # Without it, these are limits for the length.
+            
             if validation.get('min_value'):
                 rules.append(f"min:{validation['min_value']}")
             

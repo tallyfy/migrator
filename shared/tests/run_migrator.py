@@ -5,6 +5,7 @@ Runs one migrator from its command line, with a made-up source system.
 
 Every request goes to the local address, whatever host the migrator names, so no
 real account is ever touched. Files are written in the working directory.
+SOURCE, as JSON, changes what the methods of the source client answer.
 REFUSED names a method of the source client that gets a 401.
 """
 
@@ -94,15 +95,16 @@ TYPEFORM_RESPONSES = {'items': [
         {'type': 'choices', 'choices': {'labels': ['Red', 'Blue']}, 'field': {'id': 'q2', 'type': 'multiple_choice'}},
     ]}
     for number, email in enumerate(RESPONDENTS)
-]}
+], 'total_items': len(RESPONDENTS)}
 SURVEYMONKEY_RESPONSES = {'data': [
     {'id': f'r{number}', 'metadata': {'respondent': {'email': email}},
      'pages': [{'id': 'p1', 'questions': [{'id': 'q1', 'answers': [{'text': email}]}]}]}
     for number, email in enumerate(RESPONDENTS)
-]}
+], 'total': len(RESPONDENTS)}
 
 MONDAY_BOARD = {
-    'id': 'b1', 'name': 'Sales', 'board_kind': 'public', 'state': 'active', 'workspace_id': 'w1', 'views': [],
+    'id': 'b1', 'name': 'Sales', 'description': None, 'board_kind': 'public', 'state': 'active', 'workspace_id': 'w1',
+    'permissions': 'everyone', 'views': [],
     'groups': [{'id': 'g1', 'title': 'Open', 'position': '1'}],
     'tags': [{'name': 'urgent'}],
     'columns': [
@@ -131,7 +133,7 @@ def surveymonkey(client, method, address, **kwargs):
             {'id': person['id'], 'username': person['username'], 'href': f"https://example.com/members/{person['id']}"}
             for person in people if person['group'] == members
         ]}
-    return {
+    answer = {
         '/users/me': {'username': json.loads(os.getenv('OWNER_USERNAME', '"work"')), 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
         '/groups': {'data': [{'id': 'g1', 'name': 'Team'}, {'id': 'g2', 'name': 'Other team'}]},
         '/surveys': {'data': [{'id': 's1', 'title': 'Contact'}] if RESPONDENTS else []},
@@ -139,8 +141,14 @@ def surveymonkey(client, method, address, **kwargs):
             {'id': 'q1', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': 'Your address'}]},
         ]}]},
         '/surveys/s1/responses/bulk': SURVEYMONKEY_RESPONSES,
+        **json.loads(os.getenv('SOURCE', '{}')),
     }[address]
+    # A list has the pages
+    return answer[kwargs['params']['page'] - 1] if isinstance(answer, list) else answer
 
+
+# Stands for the real method of the client. It gets what it asks for from the methods beside it.
+REAL = object()
 
 # The source client each main.py uses, and what its methods answer, or a function that
 # gives the answer. Every other method answers []. The client of SurveyMonkey is the real
@@ -149,11 +157,21 @@ SOURCES = {
     'asana': ('AsanaClient', {
         'get_workspaces': [{'gid': 'w1', 'name': 'Work'}],
         'get_users': ASANA_PEOPLE,
+        'get_projects': [{'gid': 'p1', 'name': 'Onboarding'}],
+        'get_project_details': {'gid': 'p1', 'name': 'Onboarding', 'layout': 'list', 'team': {}},
+        'get_tasks': [
+            {'gid': 't1', 'name': 'Order a laptop', 'due_on': '2026-10-01', 'subtasks': [{'gid': '7', 'name': 'Ask IT'}]},
+            {'gid': 't2', 'name': 'Meet the team', 'approval_status': 'pending'},
+        ],
     }),
     'kissflow': ('KissflowClient', {
         'test_connection': {'Name': 'Work'},
         'get_users': KISSFLOW_PEOPLE,
+        'get_datasets': [{'Id': 'd1', 'Name': 'Suppliers'}],
         'get_processes': [{'Id': 'p1', 'Name': 'Purchase'}],
+        'get_process_fields': [{'Id': 'f1', 'Name': 'Amount', 'Type': 'number'}],
+        'get_process_workflow': {'Steps': [
+            {'Id': 's1', 'Name': 'Ask', 'Type': 'task', 'Fields': ['f1'], 'SLA': 24}, {'Id': 's2', 'Name': 'Agree', 'Type': 'approval'}]},
         'get_process_instances': [{'Id': 'i1', 'Type': 'process', 'ProcessId': 'p1'}],
         'get_boards': [{'Id': 'b1', 'Name': 'Sales'}],
         'get_board_items': [{'Id': 'i2', 'Type': 'board', 'BoardId': 'b1'}],
@@ -172,6 +190,7 @@ SOURCES = {
     'process-street': ('ProcessStreetClient', {
         'discover_all_data': {'counts': {}, 'totals': {'total_objects': 0}},
         'list_users': PROCESS_STREET_PEOPLE,
+        'get_workflow': REAL,
         'get_statistics': {'api_calls': 1, 'start_time': datetime(2026, 1, 1)},
     }),
     'rocketlane': ('RocketLaneClient', {
@@ -213,6 +232,8 @@ class Source:
             if method == os.getenv('REFUSED'):
                 raise requests.HTTPError('401 Client Error: Unauthorized')
             given = self._answers.get(method, [])
+            if given is REAL:
+                return getattr(self._client, method)(self, *args, **kwargs)
             return given(*args, **kwargs) if callable(given) else given
         return answer
 
@@ -252,6 +273,9 @@ def configuration(vendor, address):
             config = yaml.safe_load(file)
         config['storage']['mapping_database']['path'] = 'mappings.db'
         config['storage']['checkpoints']['directory'] = 'checkpoints'
+        # The settings of pipefy give these phases names that its main.py doesn't know.
+        names = {'structure': 'pipes', 'data': 'cards'}
+        config['migration']['phases'] = [names.get(phase, phase) for phase in config['migration']['phases']]
         return ['--config', save(config)]
     return []
 
@@ -276,6 +300,7 @@ def main():
     if callable(answers):
         client._make_request = answers
     else:
+        answers.update(json.loads(os.getenv('SOURCE', '{}')))
         setattr(migrator, client_name, lambda *args, **kwargs: Source(client, answers))
     if vendor in ('pipefy', 'process-street'):
         # Their run id is the time in seconds. With one id, --resume finds the run before it.

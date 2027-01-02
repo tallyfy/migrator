@@ -63,6 +63,7 @@ class InstanceTransformer:
             'checklist_id': blueprint_id,
             'name': f"Response from {respondent['name']} - {response_id[:8]}",
             'prerun': prerun_data,
+            'unplaced': self._own_answers(answers, form_structure),
             'metadata': {
                 'source': 'typeform',
                 'typeform_response_id': response_id,
@@ -96,6 +97,18 @@ class InstanceTransformer:
             if field_id and title:
                 titles[str(field_id)] = title
         return titles
+
+    def _own_answers(self, answers: List[Dict[str, Any]],
+                     form_structure: Optional[Dict[str, Any]] = None) -> List[str]:
+        """What somebody wrote as "Other", with its question. A field in Tallyfy only takes its own choices."""
+        titles = self._field_titles(form_structure)
+        texts = []
+        for answer in answers:
+            picked = answer.get('choice') or answer.get('choices')
+            if isinstance(picked, dict) and picked.get('other'):
+                field_id = str((answer.get('field') or {}).get('id'))
+                texts.append(f"{titles.get(field_id, field_id)}: {picked['other']}")
+        return texts
 
     def _extract_answers(self, answers: List[Dict[str, Any]],
                         form_structure: Optional[Dict[str, Any]] = None,
@@ -181,19 +194,20 @@ class InstanceTransformer:
         
         elif field_type == 'boolean':
             val = answer.get('boolean')
-            return 'yes' if val else 'no' if val is not None else None
+            if val is None:
+                return None
+            # The choices that the field transformer gives these two types of question
+            yes, no = ('I Accept', 'I Decline') if (answer.get('field') or {}).get('type') == 'legal' else ('Yes', 'No')
+            return yes if val else no
         
-        elif field_type == 'choice':
-            choice = answer.get('choice')
-            if choice:
-                return choice.get('label', choice.get('ref', ''))
-            return None
-        
-        elif field_type == 'choices':
-            choices = answer.get('choices', {})
-            if choices:
-                return choices.get('labels') or choices.get('refs')
-            return None
+        elif field_type in ('choice', 'choices'):
+            picked = answer.get(field_type) or {}
+            if isinstance(picked, list):  # The answer to a checkbox
+                return [choice.get('label') or json.dumps(choice) for choice in picked] or None
+            text = picked.get('label') or picked.get('labels') or picked.get('refs')
+            if text or picked.get('other') or not any(picked.values()):
+                return text or None
+            return json.dumps(picked)  # No field has this choice, so the report names it
         
         elif field_type == 'date':
             return answer.get('date')
@@ -204,11 +218,8 @@ class InstanceTransformer:
         elif field_type == 'phone_number':
             return answer.get('phone_number')
         
-        elif field_type == 'file_url':
-            file_url = answer.get('file_url')
-            if file_url:
-                return json.dumps({'url': file_url, 'type': 'file'})
-            return None
+        elif field_type in ('file_url', 'file_urls'):
+            return answer.get(field_type)
         
         elif field_type == 'payment':
             payment = answer.get('payment')

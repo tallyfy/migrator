@@ -17,7 +17,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src.api.asana_client import AsanaClient
 from src.transformers.field_transformer import FieldTransformer
+from src.transformers.template_transformer import TemplateTransformer
 from src.transformers.user_transformer import UserTransformer
 from src.utils.validator import MigrationValidator
 
@@ -117,6 +119,62 @@ class TestFieldTransformer(unittest.TestCase):
             'gid': 'f3', 'name': 'Notes', 'type': 'text',
         })
         self.assertEqual(result['alias'], 'asana_f3')
+
+
+class TestSectionsOfAProject(unittest.TestCase):
+    """Each task becomes a step of its section. Asana names the section inside `memberships`."""
+
+    SECTIONS = [{'gid': 's1', 'name': 'First day'}, {'gid': 's2', 'name': 'First week'}]
+    TASKS = [
+        {'gid': 't1', 'name': 'Meet the team', 'memberships': [
+            {'project': {'gid': 'p8', 'name': 'Ideas'}, 'section': None},
+            {'project': {'gid': 'p1', 'name': 'Onboarding'}, 'section': {'gid': 's2', 'name': 'First week'}},
+        ]},
+        {'gid': 't2', 'name': 'Order a laptop', 'approval_status': 'pending', 'memberships': [
+            {'project': {'gid': 'p9', 'name': 'Purchases'}, 'section': {'gid': 's9', 'name': 'Open'}},
+            {'project': {'gid': 'p1', 'name': 'Onboarding'}, 'section': {'gid': 's1', 'name': 'First day'}},
+        ]},
+    ]
+
+    def steps_of(self, layout, part='name'):
+        """This part of each step of the project, with the fields of a task that our own client asks for."""
+        client = AsanaClient('token', 'w1')
+        client._paginate = lambda address, params: self.asked_for(self.TASKS, params['opt_fields'].split(','))
+        project = {'gid': 'p1', 'name': 'Onboarding', 'layout': layout, 'team': {}}
+        blueprint = TemplateTransformer().transform_project_to_blueprint(project, self.SECTIONS, client.get_tasks('p1'), [])
+        return [step[part] for step in blueprint['steps']]
+
+    def asked_for(self, answer, fields):
+        """Asana gives the gid of an object, and the fields that the request names."""
+        if isinstance(answer, list):
+            return [self.asked_for(row, fields) for row in answer]
+        if not isinstance(answer, dict):
+            return answer
+        inside = {name: [field.partition('.')[2] for field in fields if field.partition('.')[0] == name] for name in answer}
+        return {name: self.asked_for(value, inside[name]) for name, value in answer.items() if name == 'gid' or inside[name]}
+
+    def test_a_list_keeps_the_order_of_its_sections(self):
+        self.assertEqual(self.steps_of('list'), [
+            'Section: First day', 'Order a laptop', 'Section: First week', 'Meet the team'])
+
+    def test_a_board_has_the_tasks_between_start_and_complete(self):
+        self.assertEqual(self.steps_of('board'), [
+            'First day - Start', 'Order a laptop', 'First day - Complete',
+            'First week - Start', 'Meet the team', 'First week - Complete'])
+
+    def test_an_approval_stays_one(self):
+        self.assertEqual(self.steps_of('list', 'type'), ['task', 'approval', 'task', 'task'])
+
+
+class TestTaskWithoutAName(unittest.TestCase):
+
+    def test_does_not_stop_its_project(self):
+        """In Asana a task can have an empty name."""
+        project = {'gid': 'p1', 'name': 'Onboarding', 'team': {}}
+        tasks = [{'gid': 't1', 'name': 'Meet the team'}, {'gid': 't2', 'name': ''}]
+        blueprint = TemplateTransformer().transform_project_to_blueprint(project, [], tasks, [])
+        self.assertEqual([step['name'] for step in blueprint['steps']], ['Meet the team', 'Untitled Task'])
+        self.assertTrue(MigrationValidator().validate_blueprint(blueprint))
 
 
 class TestMigrationValidator(unittest.TestCase):

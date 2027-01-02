@@ -13,7 +13,7 @@ This is open source software that we are happy to share with the community. Whil
 
 ## 🎯 Overview
 
-This enterprise-grade migration system provides a comprehensive solution for migrating data from Process Street to Tallyfy. It matches users to Tallyfy members by email address and handles the complete transfer of organizations, workflows (templates), checklists (workflow runs), form data, comments, and associated metadata while maintaining data integrity and relationships.
+This enterprise-grade migration system provides a comprehensive solution for migrating data from Process Street to Tallyfy. It matches users to Tallyfy members by email address and makes a template from each workflow. Workflow runs, comments and files don't come along yet ([#30](https://github.com/tallyfy/migrator/issues/30)).
 
 ## ✅ Production Ready
 
@@ -121,6 +121,16 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ./migrate.sh --invite-missing-members
 ```
 
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the due date and the approval settings of a task, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. Neither shows the headers of a webhook, a part that is called a token or a password, or what comes after the question mark in an address. They do show the address of a webhook, and with some services nobody needs more than that to use it. So keep both files to yourself. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+
+The template of a public workflow is not public. In Tallyfy, everybody on the internet can read a public template. The list names it, and you can make it public yourself.
+
+### A template without all of its steps
+
+The migration creates a template and then its steps, one by one. When a step fails, the steps after it are not sent, and the template stays in Tallyfy without them. The migration doesn't count that workflow as migrated, and no process starts from it. For now, no process starts from a complete template either ([#30](https://github.com/tallyfy/migrator/issues/30)). The report names the workflow and the reason under `errors`, in the results of the phase. With `continue_on_error: false` the migration stops at that workflow and writes no report. The log names the workflow.
+
 ## Configuration
 
 ### Environment Variables (.env)
@@ -193,18 +203,13 @@ The migration runs in sequential phases:
 - Transforms form fields to field
 
 ### 5. Instances Phase (Checklists)
-- Migrates active workflow runs
-- Preserves completion status
-- Maintains form field values
+- Not done yet: Tallyfy refuses each process ([#30](https://github.com/tallyfy/migrator/issues/30))
 
 ### 6. Comments Phase
-- Transfers all comments
-- Maintains threading
-- Preserves timestamps
+- Not done yet ([#30](https://github.com/tallyfy/migrator/issues/30))
 
 ### 7. Files Phase
-- Downloads and re-uploads attachments
-- Handles large files via S3 (optional)
+- Not done yet ([#30](https://github.com/tallyfy/migrator/issues/30))
 
 ### 8. Webhooks Phase
 - Recreates webhooks
@@ -224,14 +229,10 @@ The migration runs in sequential phases:
 | Workflows (Templates) | Checklists | Complete structure preserved |
 | Tasks | Steps | Including order and dependencies |
 | Form Fields | field | All standard field types |
-| Checklists (Runs) | Processes | Active and completed |
 | Users | Members | Matched by email address |
 | Groups | Groups | With member assignments |
-| Comments | Comments | Full thread history |
-| File Attachments | Files | Up to 100MB directly |
 | Webhooks | Webhooks | Event mapping |
 | Assignments | Assignments | User-to-process links |
-| Due Dates | Due Dates | Preserved exactly |
 
 ### ✅ Field Type Mappings
 
@@ -695,9 +696,6 @@ def migrate_attachments(checklist_id):
 
 - [ ] All missing people invited and able to log in
 - [ ] Workflows appear correctly as checklists
-- [ ] Active processes show correct status
-- [ ] Form data preserved accurately
-- [ ] Comments and attachments accessible
 - [ ] Webhooks firing correctly
 - [ ] Permissions and assignments correct
 

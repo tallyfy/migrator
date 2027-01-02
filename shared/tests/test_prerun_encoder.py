@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from prerun_encoder import (  # noqa: E402
     PRERUN_KEY,
+    PrerunEncodingError,
     build_prerun_payload,
     encode_assignees_form,
     encode_field_value,
@@ -78,9 +79,15 @@ class TestDropdownAndRadioAsymmetry:
         encoded = encode_field_value('Yes', capture('dropdown', options=self.OPTIONS))
         assert encoded == {'id': 'opt1', 'text': 'Yes'}
 
-    def test_dropdown_matches_by_option_id_too(self):
-        encoded = encode_field_value('opt2', capture('dropdown', options=self.OPTIONS))
-        assert encoded == {'id': 'opt2', 'text': 'No'}
+    @pytest.mark.parametrize('field_type, value, encoded', [
+        ('dropdown', '2', None), ('dropdown', 2, None), ('dropdown', 4, {'id': 2, 'text': '4'}), ('dropdown', ' 4 ', {'id': 2, 'text': '4'}),
+        ('radio', '2', '2'), ('radio', ' 4', '4'), ('multiselect', ['2', '4 '], [{'id': 2, 'text': '4', 'selected': True}]),
+        ('dropdown', '6', {'id': 3, 'text': '6'}),
+    ])
+    def test_only_the_text_of_an_option_counts(self, field_type, value, encoded):
+        """The id is a number of Tallyfy. Two options can have one text, and then it is the first."""
+        options = [{'id': number, 'text': text} for number, text in enumerate(['3', '4', '6', '6'], 1)]
+        assert encode_field_value(value, capture(field_type, options=options)) == encoded
 
     def test_dropdown_unmatched_value_is_omitted(self):
         assert encode_field_value('Maybe', capture('dropdown', options=self.OPTIONS)) is None
@@ -89,9 +96,6 @@ class TestDropdownAndRadioAsymmetry:
         encoded = encode_field_value('Yes', capture('radio', options=self.OPTIONS))
         assert encoded == 'Yes'
         assert not isinstance(encoded, dict)
-
-    def test_radio_resolves_an_id_to_its_text(self):
-        assert encode_field_value('opt2', capture('radio', options=self.OPTIONS)) == 'No'
 
 
 class TestMultiselect:
@@ -195,6 +199,15 @@ class TestResolveCapture:
 
     def test_unknown_key_resolves_to_none(self):
         assert resolve_capture('nope', [capture('text')]) is None
+
+    def test_spaces_at_both_ends_of_a_label_do_not_count(self):
+        assert resolve_capture(' Town', [{'id': 'f0', 'label': 'Town '}])['id'] == 'f0'
+
+    def test_two_fields_with_the_label_are_refused(self):
+        fields = [{'id': 'f0', 'label': 'Why?'}, {'id': 'f1', 'label': 'Why? '}]
+        with pytest.raises(PrerunEncodingError, match='"Why\\?"'):
+            resolve_capture('Why?', fields)
+        assert resolve_capture('f1', fields) is fields[1]
 
 
 class TestBuildPrerunPayload:

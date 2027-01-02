@@ -129,7 +129,7 @@ class ProcessTransformer:
         # Update statistics
         self.stats['processes_transformed'] += 1
         self.stats['tasks_created'] += len(tallyfy_template['steps'])
-        self.stats['rules_created'] += len(tallyfy_template['rules'])
+        self.stats['rules_created'] += len(tallyfy_template.get('rules', []))
         
         # Store ID mapping
         if self.id_mapper:

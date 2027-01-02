@@ -122,6 +122,50 @@ keying by it returns 201 with `prerun: {}` and every value lost.
 Pass `strict=True` on live paths. A dropped key is invisible -- the launch still returns
 201 -- so a silent encoder is silent data loss.
 
+### Creating a template
+
+Every client creates a template with `post_template()` from `shared/templates.py`. Tallyfy
+refuses a template without a `title` or a `type`, and the function sets both. It sends
+`procedure` as the type, cuts a title at 250 characters, and sends a `description` as
+`summary`, which is the API's name for it. Don't send an `id` for a new form field. Tallyfy
+gives a field its id, and refuses one that it doesn't know. `field_validation` is a list of
+the rules for the answer to a short text (`text`). Tallyfy doesn't follow them on another
+kind of field. Its app wants them in one order. What the answer is comes first, then the
+minimum, then the maximum. `normalize_capture()` writes them that way, and `left_out()`
+names the others.
+
+Never send `is_public`. In the source, a public template is often one for the whole company.
+In Tallyfy, everybody on the internet can read it. `left_out()` names it instead.
+
+Tallyfy answers with the new template, step, field or process inside `data`. Read the id
+there, because the next request needs it. `steps` in the body of a template are ignored, so
+each step needs its own request. All clients except those of pipefy and process-street make
+a template and its steps with `post_template_with_steps()`. When a step fails, the other
+steps are still sent. The template then counts as failed, no process starts from it, and the
+report names the step and the reason under `incomplete_templates`. The same happens when the
+source gives no steps. pipefy and process-street stop at the first step that fails. No
+process starts from that template either, and the report names it with the reason under
+`errors`, in the results of the phase. With `continue_on_error: false` these two stop there
+and write no report.
+
+Tallyfy ignores a key that it doesn't know, so a part with a wrong name is lost without an
+error. Don't write the request for a step in a client. `step_body()` turns the words of a
+transformer into those of Tallyfy, and `normalize_capture()` does the same for a form field.
+`left_out()` names everything else that the transformer wrote. It doesn't show a value whose
+key sounds like a secret, or the password and the query in an address, because the log is no
+place for them. A `main.py` that creates templates puts that in its report under `left_out`,
+before it sends the template. So the parts are named also when Tallyfy refuses the template
+or one of its steps. When a transformer drops a part of the source, give that part a key of
+its own on the template or the step, and it is named too.
+`shared/tests/test_template_parts.py` counts the parts of a made-up source for all 17
+migrators. Each one has to arrive at a local server or stand in the list.
+
+Tallyfy answers 429 when it gets too many requests. For a template, and for the steps that
+`post_template_with_steps()` sends, the shared code waits as long as Tallyfy asks and sends
+the request again. It tries five times, and it gives up at once when Tallyfy asks for more
+than five minutes. bpmn, pipefy and process-street wait in their own `_make_request()`, for
+every request and without a limit on the tries.
+
 ### Kick-off field creation (fixed 2026-07; read this before touching a client)
 
 Kick-off fields are created by attaching a `prerun` array to the checklist **create
@@ -143,7 +187,27 @@ monday instead took a `kick_off_form` argument, which is not the key the API rea
 which no orchestrator ever passed.
 
 Step `captures` (form fields on a step) ARE created and are a different thing from
-template-level kick-off fields -- do not conflate them.
+template-level kick-off fields -- do not conflate them. A field of a step can have the same
+label as a kick-off field, so pipefy and process-street remember for each template which
+source fields are kick-off fields (`_store_kickoff_labels()`), and only those go into `prerun`.
+Several pipes can have the same field id, so pipefy stores the id of each step field with its template too.
+
+`resolve_capture()` finds the field of a value by its id, its alias or its label. When several
+fields have the label, it raises `PrerunEncodingError` with the label in it, because the value
+could end up in the wrong field and nobody would notice. Let it reach the report: no process
+for that response or card, and an entry under `errors`.
+
+Each answer of a response, and each field value of a card, is in the process or in the report.
+In neither yet (#30): hidden fields, variables, the score, the time and the contact data of a
+response, and the comments, files, description, assignees, due date and labels of a card.
+
+A choice that the field doesn't have raises under `strict=True` (`lost_choices()`). Only its text
+counts, without the spaces at both ends. Never look for a choice by the id of an option: most of
+these ids come from us, so the answer "2" would become the second option.
+A text under "Other" and a comment have no field, so the transformers of typeform and
+surveymonkey return them as `unplaced`, and the process starts without them.
+`shared/tests/test_answers.py` runs typeform, surveymonkey and pipefy from the command line
+with answers like those of the real APIs.
 
 **Still open (#3): eight vendors never reach a create call.** basecamp, clickup,
 cognito-forms, google-forms, jotform, nextmatter, trello and wrike have theirs
@@ -307,8 +371,9 @@ other nine don't look up people, so they don't have it. A dry run sends no invit
 Each `migrate.sh` of these migrators reads both switches with `shared/switches.sh`. The
 invitation switch counts only when it is typed. A dry run counts when `--dry-run` is typed,
 or when `DRY_RUN` is `true`, `1` or `yes` in the environment or in the `.env`. One of these
-is enough, and nothing turns it off again. When you start python directly, `DRY_RUN` is only
-sure to hold back the invitations, so type `--dry-run` there.
+is enough, and nothing turns it off again. `DRY_RUN` in the environment counts as well when
+you start python directly. There only pipefy, process-street and rocketlane read the `.env`,
+and the environment wins over it, also when `DRY_RUN` is `false` or empty there.
 
 The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
 role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source

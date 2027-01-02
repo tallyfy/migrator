@@ -80,17 +80,10 @@ class TemplateTransformer(BaseTransformer):
         if 'formFields' in ps_workflow:
             tallyfy_checklist['field'] = self._transform_form_fields(ps_workflow['formFields'])
         
-        # Handle webhooks
-        if 'webhooks' in ps_workflow:
-            tallyfy_checklist['webhooks'] = self._transform_webhooks(ps_workflow['webhooks'])
-        
-        # Handle conditional logic / rules
-        if 'conditionalLogic' in ps_workflow:
-            tallyfy_checklist['rules'] = self._transform_conditional_logic(ps_workflow['conditionalLogic'])
-        
-        # Handle permissions
-        if 'permissions' in ps_workflow:
-            tallyfy_checklist['permissions'] = self._transform_permissions(ps_workflow['permissions'])
+        # Tallyfy doesn't get these, so the report names them in the words of Process Street
+        tallyfy_checklist['webhooks'] = ps_workflow.get('webhooks')
+        tallyfy_checklist['rules'] = ps_workflow.get('conditionalLogic')
+        tallyfy_checklist['permissions'] = ps_workflow.get('permissions')
         
         # Store ID mapping
         self.map_id(ps_id, tallyfy_id, 'multiselect')
@@ -172,7 +165,7 @@ class TemplateTransformer(BaseTransformer):
                 
                 # Assignment
                 'assignment_type': self._map_assignment_type(task.get('assigneeType', 'any')),
-                'assigned_to': self._map_assignee(task.get("assignees_form")),
+                'assigned_to': task.get('assignee'),
                 'role_assignment': task.get('roleAssignment'),
                 
                 # Timing
@@ -180,10 +173,10 @@ class TemplateTransformer(BaseTransformer):
                 'deadline_config': self._transform_deadline_config(task.get('dueDateConfig')),
                 
                 # Dependencies
-                'dependencies': self._map_dependencies(task.get('dependencies', [])),
+                'dependencies': task.get('dependencies'),
                 
                 # Visibility rules
-                'visibility_rules': self._transform_visibility_rules(task.get('conditionalShow', {})),
+                'visibility_rules': task.get('conditionalShow'),
                 
                 # Task-specific configuration
                 'config': self._get_task_config(task, task_type)
@@ -245,40 +238,6 @@ class TemplateTransformer(BaseTransformer):
         
         return mapping.get(ps_type, 'any')
     
-    def _map_assignee(self, ps_assignee: Any) -> Optional[str]:
-        """
-        Map Process Street assignee to Tallyfy user/role ID
-        
-        Args:
-            ps_assignee: Process Street assignee (ID, email, or object)
-            
-        Returns:
-            Tallyfy user or role ID
-        """
-        if not ps_assignee:
-            return None
-        
-        if isinstance(ps_assignee, str):
-            # Try to map as user ID
-            mapped_user = self.get_mapped_id(ps_assignee, 'user')
-            if mapped_user:
-                return mapped_user
-            
-            # Could be short_text or role name
-            return ps_assignee
-        
-        elif isinstance(ps_assignee, dict):
-            assignee_id = ps_assignee.get('id')
-            if assignee_id:
-                return self.get_mapped_id(assignee_id, 'user')
-        
-        elif isinstance(ps_assignee, list):
-            # Multiple assignees - return first one
-            if ps_assignee:
-                return self._map_assignee(ps_assignee[0])
-        
-        return None
-    
     def _transform_deadline_config(self, ps_config: Optional[Dict]) -> Dict[str, Any]:
         """
         Transform deadline/due date configuration
@@ -295,90 +254,11 @@ class TemplateTransformer(BaseTransformer):
         return {
             'type': ps_config.get('type', 'none'),  # none, fixed, relative
             'fixed_date': self.convert_datetime(ps_config.get('fixedDate')),
-            'relative_days': ps_config.get('relativeDays', 0),
+            'relative_days': ps_config.get('relativeDays'),
             'relative_to': ps_config.get('relativeTo', 'process_start'),  # process_start, step_complete
             'business_days_only': ps_config.get('businessDaysOnly', False),
-            'reminder_before': ps_config.get('reminderBefore', 0)
+            'reminder_before': ps_config.get('reminderBefore')
         }
-    
-    def _map_dependencies(self, ps_dependencies: List) -> List[str]:
-        """
-        Map task dependencies
-        
-        Args:
-            ps_dependencies: List of Process Street task dependencies
-            
-        Returns:
-            List of Tallyfy step IDs
-        """
-        tallyfy_deps = []
-        
-        for dep in ps_dependencies:
-            if isinstance(dep, str):
-                mapped_step = self.get_mapped_id(dep, 'step')
-                if mapped_step:
-                    tallyfy_deps.append(mapped_step)
-            elif isinstance(dep, dict):
-                dep_id = dep.get('id')
-                if dep_id:
-                    mapped_step = self.get_mapped_id(dep_id, 'step')
-                    if mapped_step:
-                        tallyfy_deps.append(mapped_step)
-        
-        return tallyfy_deps
-    
-    def _transform_visibility_rules(self, ps_rules: Dict) -> Dict[str, Any]:
-        """
-        Transform conditional visibility rules
-        
-        Args:
-            ps_rules: Process Street conditional show rules
-            
-        Returns:
-            Tallyfy visibility rules
-        """
-        if not ps_rules:
-            return {}
-        
-        return {
-            'condition_type': ps_rules.get('type', 'always'),  # always, field_value, step_complete
-            'field_conditions': self._transform_field_conditions(ps_rules.get('fieldConditions', [])),
-            'step_conditions': self._transform_step_conditions(ps_rules.get('stepConditions', [])),
-            'logic_operator': ps_rules.get('operator', 'AND')  # AND, OR
-        }
-    
-    def _transform_field_conditions(self, conditions: List[Dict]) -> List[Dict]:
-        """Transform field-based conditions"""
-        transformed = []
-        
-        for condition in conditions:
-            field_id = condition.get('fieldId')
-            if field_id:
-                mapped_field = self.get_mapped_id(field_id, "field")
-                if mapped_field:
-                    transformed.append({
-                        'field_id': mapped_field,
-                        'operator': condition.get('operator', 'equals'),
-                        'value': condition.get('value')
-                    })
-        
-        return transformed
-    
-    def _transform_step_conditions(self, conditions: List[Dict]) -> List[Dict]:
-        """Transform step-based conditions"""
-        transformed = []
-        
-        for condition in conditions:
-            step_id = condition.get('stepId')
-            if step_id:
-                mapped_step = self.get_mapped_id(step_id, 'step')
-                if mapped_step:
-                    transformed.append({
-                        'step_id': mapped_step,
-                        'status': condition.get('status', 'completed')
-                    })
-        
-        return transformed
     
     def _get_task_config(self, task: Dict, task_type: str) -> Dict[str, Any]:
         """
@@ -400,7 +280,7 @@ class TemplateTransformer(BaseTransformer):
         
         if task_type == 'approval':
             config['approval'] = {
-                'approvers': self._map_approvers(task.get('approvers', [])),
+                'approvers': task.get('approvers'),
                 'approval_type': task.get('approvalType', 'any'),  # any, all, specific
                 'rejection_action': task.get('rejectionAction', 'block')  # block, continue
             }
@@ -422,24 +302,6 @@ class TemplateTransformer(BaseTransformer):
         
         return config
     
-    def _map_approvers(self, ps_approvers: List) -> List[str]:
-        """Map approvers to Tallyfy user IDs"""
-        tallyfy_approvers = []
-        
-        for approver in ps_approvers:
-            if isinstance(approver, str):
-                mapped = self.get_mapped_id(approver, 'user')
-                if mapped:
-                    tallyfy_approvers.append(mapped)
-            elif isinstance(approver, dict):
-                approver_id = approver.get('id')
-                if approver_id:
-                    mapped = self.get_mapped_id(approver_id, 'user')
-                    if mapped:
-                        tallyfy_approvers.append(mapped)
-        
-        return tallyfy_approvers
-    
     def _transform_form_fields(self, ps_fields: List[Dict]) -> List[Dict[str, Any]]:
         """
         Transform Process Street form fields to Tallyfy field
@@ -456,53 +318,6 @@ class TemplateTransformer(BaseTransformer):
         tallyfy_captures = []
         
         for field in ps_fields:
-            try:
-                transformed = form_transformer.transform(field)
-                tallyfy_captures.append(transformed)
-            except Exception as e:
-                logger.warning(f"Failed to transform form field: {e}")
+            tallyfy_captures.append(form_transformer.transform(field))
         
         return tallyfy_captures
-    
-    def _transform_webhooks(self, ps_webhooks: List[Dict]) -> List[Dict[str, Any]]:
-        """Transform webhooks"""
-        tallyfy_webhooks = []
-        
-        for webhook in ps_webhooks:
-            tallyfy_webhooks.append({
-                "text": webhook.get("text"),
-                'events': webhook.get('events', ['all']),
-                'is_active': webhook.get('active', True),
-                'headers': webhook.get('headers', {}),
-                'secret': webhook.get('secret')
-            })
-        
-        return tallyfy_webhooks
-    
-    def _transform_permissions(self, ps_permissions: Dict) -> Dict[str, Any]:
-        """Transform template permissions"""
-        return {
-            'visibility': ps_permissions.get('visibility', 'organization'),  # organization, public, specific
-            'can_edit': self._map_permission_users(ps_permissions.get('canEdit', [])),
-            'can_run': self._map_permission_users(ps_permissions.get('canRun', [])),
-            'can_view': self._map_permission_users(ps_permissions.get('canView', [])),
-            'can_delete': self._map_permission_users(ps_permissions.get('canDelete', []))
-        }
-    
-    def _map_permission_users(self, ps_users: List) -> List[str]:
-        """Map users in permissions"""
-        tallyfy_users = []
-        
-        for user in ps_users:
-            if isinstance(user, str):
-                mapped = self.get_mapped_id(user, 'user')
-                if mapped:
-                    tallyfy_users.append(mapped)
-            elif isinstance(user, dict):
-                user_id = user.get('id')
-                if user_id:
-                    mapped = self.get_mapped_id(user_id, 'user')
-                    if mapped:
-                        tallyfy_users.append(mapped)
-        
-        return tallyfy_users

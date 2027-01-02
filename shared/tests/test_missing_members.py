@@ -24,6 +24,7 @@ TESTS = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(TESTS))
 sys.path[:0] = [TESTS, REPO_ROOT]
 from run_migrator import ORG, SOURCES
+from test_create_template import refused_answers, refused_fields, refused_step, refused_template
 from shared.missing_members import MissingMembers
 
 MIGRATORS = sorted(SOURCES)
@@ -31,16 +32,29 @@ INSIDE = f'/api/organizations/{ORG}'
 SWITCH = '--invite-missing-members'
 
 
+def trimmed(part):
+    """Tallyfy takes the spaces off both ends of each text that it gets."""
+    if isinstance(part, dict):
+        return {key: trimmed(value) for key, value in part.items()}
+    if isinstance(part, list):
+        return [trimmed(value) for value in part]
+    return part.strip() if isinstance(part, str) else part
+
+
 class Tallyfy(BaseHTTPRequestHandler):
     """Members, guests, templates and processes of one organization."""
 
     def do_GET(self):
         self.server.requests.append(('GET', self.path, None))
-        found = {INSIDE: {'name': 'Work'}, f'{INSIDE}/checklists/c1': self.server.template}.get(self.path)
+        found = {
+            INSIDE: {'name': 'Work'}, f'{INSIDE}/checklists/c1': self.server.template,
+            f'{INSIDE}/runs/r1/form-fields': {
+                'form_fields': self.server.step_fields, 'ko_form_fields': (self.server.template or {}).get('prerun', [])},
+        }.get(self.path)
         self._answer(200, {'data': found}) if found else self._answer(404, {})
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        body = trimmed(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
         self.server.requests.append(('POST', self.path, body))
         actions = {
             '/oauth/token': lambda body: (200, {'access_token': 'token', 'expires_in': 3600}),
@@ -48,21 +62,51 @@ class Tallyfy(BaseHTTPRequestHandler):
             f'{INSIDE}/users/invite': self._invite,
             f'{INSIDE}/guests': lambda body: (201, {'data': {'id': 1}}),
             f'{INSIDE}/checklists': self._create_template,
-            f'{INSIDE}/runs': lambda body: self.server.refusal or (201, {'data': {'id': 'r1'}}),
-            f'{INSIDE}/checklists/c1/steps': lambda body: (201, {'data': {'id': 's1'}}),
+            f'{INSIDE}/runs': self._start_process,
+            f'{INSIDE}/checklists/c1/steps': self._create_step,
+            f'{INSIDE}/checklists/c1/steps/s1/captures': self._create_field,
             f'{INSIDE}/checklists/query': self._nothing,
             f'{INSIDE}/runs/query': self._nothing,
         }
-        self._answer(*actions.get(self.path, lambda body: (404, {}))(body))
+        status, answer = actions.get(self.path, lambda body: (404, {}))(body)
+        if status < 300:
+            self.server.taken.append((self.path, body))
+        self._answer(status, answer)
+
+    def do_PUT(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.server.requests.append(('PUT', self.path, body))
+        self._answer(200 if self.path == f'{INSIDE}/runs/r1/tasks/t1' else 404, {'data': {'id': 't1'}})
 
     def _create_template(self, body):
-        missing = [name for name in ('title', 'type') if not body.get(name)]
-        if missing and not self.server.takes_any_template:
-            return 422, {'message': 'The given data was invalid.', 'errors': {
-                name: [f'The {name} field is required.'] for name in missing}}
+        errors = refused_template(body)
+        if errors or self.server.refuses_templates:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
         fields = [{**field, 'id': f'f{number}'} for number, field in enumerate(body.get('prerun', []))]
         self.server.template = {'id': 'c1', 'title': body['title'], 'prerun': fields}
         return 201, {'data': self.server.template}
+
+    def _create_step(self, body):
+        errors = {'title': ['The title is not allowed.']} if self.server.refuses_steps else refused_step(body, 'c1')
+        if errors:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
+        return 201, {'data': {'id': 's1'}}
+
+    def _start_process(self, body):
+        if body.get('checklist_id') != 'c1':
+            return 422, {'message': 'The given data was invalid.', 'errors': {'checklist_id': ['The selected checklist id is invalid.']}}
+        errors = refused_answers((self.server.template or {}).get('prerun', []), body.get('prerun') or {})
+        if errors:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
+        return self.server.refusal or (201, {'data': {'id': 'r1'}})
+
+    def _create_field(self, body):
+        errors = refused_fields('capture', [body])
+        if errors:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
+        field = {**body, 'id': f's{len(self.server.step_fields)}', 'task_id': 't1'}
+        self.server.step_fields.append(field)
+        return 201, {'data': field}
 
     def _nothing(self, body):
         return 200, {'data': [], 'meta': {'hasMore': False, 'count': 0}}
@@ -108,7 +152,8 @@ class Tallyfy(BaseHTTPRequestHandler):
 def tallyfy():
     server = HTTPServer(('127.0.0.1', 0), Tallyfy)
     server.members = [{'id': '41', 'email': 'ada@example.com'}]
-    server.requests, server.refusal, server.template, server.takes_any_template = [], None, None, False
+    server.requests, server.taken, server.refusal, server.template, server.step_fields = [], [], None, None, []
+    server.refuses_templates = server.refuses_steps = False
     server.url = f'http://127.0.0.1:{server.server_port}'
     thread = threading.Thread(target=server.serve_forever, args=(0.01,))
     thread.start()
@@ -126,10 +171,14 @@ def start(vendor, tallyfy, folder, *switches, **settings):
     )
 
 
-def newest_report(folder):
+def newest_text(folder):
     reports = [path for path in folder.rglob('*') if re.search(r'migration_(report|final)|_summary', path.name)]
-    text = max(reports, key=lambda path: path.stat().st_mtime).read_text()
+    return max(reports, key=lambda path: path.stat().st_mtime).read_text()
+
+
+def newest_report(folder):
     # One migrator writes its report as text, with the people in it as JSON.
+    text = newest_text(folder)
     report, _ = json.JSONDecoder().raw_decode(text, text.index('{'))
     return report
 
@@ -187,14 +236,12 @@ class TestMissingPeople:
             assert person['role'] == expected_role(vendor, name)
         assert len(tallyfy.members) == 1
 
-    def test_nothing_is_made(self, vendor, tallyfy, tmp_path):
+    def test_only_templates_and_their_processes_are_made(self, vendor, tallyfy, tmp_path):
         start(vendor, tallyfy, tmp_path)
         sent = {where for method, where, body in tallyfy.requests if method == 'POST'}
         assert f'{INSIDE}/users/query' in sent
-        # No template is made either: Tallyfy refuses one without a type.
         assert sent <= {f'{INSIDE}/{name}/query' for name in ('users', 'checklists', 'runs')} | {
-            '/oauth/token', f'{INSIDE}/checklists'}
-        assert tallyfy.template is None
+            '/oauth/token', f'{INSIDE}/checklists', f'{INSIDE}/checklists/c1/steps', f'{INSIDE}/runs'}
 
     def test_are_invited_once_when_the_switch_is_set(self, vendor, tallyfy, tmp_path):
         for folder in (tmp_path / 'first', tmp_path / 'second'):
@@ -214,12 +261,16 @@ class TestMissingPeople:
 
     @pytest.mark.parametrize('switches, settings', [(['--dry-run'], {}), ([], {'DRY_RUN': 'true'})],
                              ids=['switch', 'setting'])
-    def test_a_dry_run_lists_them_and_invites_nobody(self, vendor, switches, settings, tallyfy, tmp_path):
+    def test_a_dry_run_lists_them_and_makes_nothing(self, vendor, switches, settings, tallyfy, tmp_path):
         start(vendor, tallyfy, tmp_path, SWITCH, *switches, **settings)
         missing, invited = people_in_report(tmp_path)
         assert 'this is a dry run' in missing['Bo New']['note']
         assert sorted(missing) == ['Bo New', 'Cy Guest', 'Dee Nomail'] + has_left(vendor)
         assert invited == {}
+        assert {where for method, where, body in tallyfy.requests if method == 'POST'} <= {
+            '/oauth/token', *(f'{INSIDE}/{name}/query' for name in ('users', 'checklists', 'runs'))}
+        if vendor in ('pipefy', 'process-street', 'rocketlane'):  # Their sources have no template here.
+            assert newest_report(tmp_path)['dry_run'] is True
         assert posted(tallyfy, f'{INSIDE}/users/invite') == []
 
     @pytest.mark.parametrize('refusal', [
@@ -391,12 +442,12 @@ ANSWERS = json.dumps(['zoe@example.com', 'Ada@example.com', ' bo@example.com'])
 class TestSomebodyWhoFilledInAForm:
 
     def test_is_a_guest_once_the_form_is_a_template(self, vendor, tallyfy, tmp_path):
-        tallyfy.takes_any_template = True
         start(vendor, tallyfy, tmp_path, SWITCH, RESPONDENTS=ANSWERS)
         assert [guest['email'] for guest in posted(tallyfy, f'{INSIDE}/guests')] == ['zoe@example.com']
         assert 'zoe@example.com' not in [i['email'] for i in posted(tallyfy, f'{INSIDE}/users/invite')]
 
     def test_is_no_guest_when_tallyfy_refused_the_template(self, vendor, tallyfy, tmp_path):
+        tallyfy.refuses_templates = True
         start(vendor, tallyfy, tmp_path, RESPONDENTS=ANSWERS)
         assert len(posted(tallyfy, f'{INSIDE}/checklists')) == 1
         assert posted(tallyfy, f'{INSIDE}/guests') == []
@@ -404,7 +455,6 @@ class TestSomebodyWhoFilledInAForm:
     @pytest.mark.parametrize('switches, settings', [(['--dry-run'], {}), ([], {'DRY_RUN': 'Yes'})],
                              ids=['switch', 'setting'])
     def test_is_no_guest_in_a_dry_run(self, vendor, switches, settings, tallyfy, tmp_path):
-        tallyfy.takes_any_template = True
         start(vendor, tallyfy, tmp_path, SWITCH, *switches, RESPONDENTS=ANSWERS, **settings)
         statistics = newest_report(tmp_path)['statistics']
         assert (statistics['users_migrated'], statistics['responses_migrated']) == (1, 3)
@@ -413,16 +463,14 @@ class TestSomebodyWhoFilledInAForm:
 
 
 def test_typeform_reports_a_template_that_tallyfy_refuses(tallyfy, tmp_path):
+    tallyfy.refuses_templates = True
     start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
     report = newest_report(tmp_path)
     assert (report['status'], len(report['errors'])) == ('completed_with_errors', 1)
     assert posted(tallyfy, f'{INSIDE}/runs') == []
 
 
-# Tallyfy refuses the templates of today, because they have no type. In the next two
-# tests it takes them, which shows the steps that come after.
 def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
-    tallyfy.takes_any_template = True
     run = start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
     assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
     assert newest_report(tmp_path)['errors'] == []
@@ -438,7 +486,6 @@ def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
     (None, 1, 0), ((422, {'message': 'The given data was invalid.'}), 0, 1),
 ], ids=['taken', 'refused'])
 def test_a_process_is_counted_and_a_refused_one_is_an_error(vendor, refusal, processes, errors, tallyfy, tmp_path):
-    tallyfy.takes_any_template = True
     tallyfy.refusal = refusal
     start(vendor, tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]')
     report = newest_report(tmp_path)
@@ -447,6 +494,7 @@ def test_a_process_is_counted_and_a_refused_one_is_an_error(vendor, refusal, pro
 
 
 def test_rocketlane_reports_how_many_items_failed(tallyfy, tmp_path):
+    tallyfy.refuses_templates = True
     start('rocketlane', tallyfy, tmp_path)
     report = newest_report(tmp_path)
     assert report['phases']['users_customers']['customers']['failed'] == 1
@@ -466,7 +514,6 @@ def test_monday_finds_the_boards_that_were_asked_for(choice, workspaces, boards,
 @pytest.mark.parametrize('vendor', ['rocketlane', 'surveymonkey', 'typeform'])
 def test_a_client_reads_what_tallyfy_made(vendor, tallyfy):
     """Tallyfy answers with the new object inside `data`. The steps need the id of the template."""
-    tallyfy.takes_any_template = True
     path = os.path.join(REPO_ROOT, vendor, 'src', 'api', 'tallyfy_client.py')
     spec = importlib.util.spec_from_file_location(f'{vendor}_client', path)
     module = importlib.util.module_from_spec(spec)

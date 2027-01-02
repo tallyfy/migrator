@@ -344,7 +344,7 @@ class TestKissflowClientResolvesPrerun:
 
             def post(self, url, json=None, **kwargs):
                 self.posted.append(json)
-                return FakeResponse({'id': 'run_1'})
+                return FakeResponse({'data': {'id': 'run_1'}})
 
         client = module.TallyfyClient('token', 'org_1')
         client.session = FakeSession()
@@ -394,7 +394,9 @@ class TestProcessStreetLaunchCarriesKickoffValues:
             def get(self, checklist_id): return self._caps
 
         class _IDMapper:
-            def get_tallyfy_id(self, source_id, kind): return None
+            def get_tallyfy_id(self, source_id, kind):
+                return {("chk/q1", "kickoff_label"): "Client Name", ("chk/q2", "kickoff_label"): "Tier",
+                        ("some-step-field", "field_label"): "Client Name"}.get((source_id, kind))
 
         from shared.kickoff_fields import KickoffFieldCache  # noqa: F401
         obj = types.SimpleNamespace()
@@ -418,7 +420,7 @@ class TestProcessStreetLaunchCarriesKickoffValues:
             "from typing import Any, Dict, Optional, Tuple\n"
             "import logging\n"
             "logger = logging.getLogger('t')\n"
-            "from shared.prerun_encoder import build_prerun_payload, resolve_capture\n"
+            "from shared.prerun_encoder import build_prerun_payload\n"
             "from shared.form_field_values import reshape_assignee_values\n"
             "class M:\n"
         )
@@ -428,7 +430,7 @@ class TestProcessStreetLaunchCarriesKickoffValues:
     def test_kickoff_values_go_to_prerun_not_taskdata(self):
         m = self._migrator(self.CAPTURES)
         prerun, task_values = self._split(
-            m, {"id": "r1", "formValues": {"client-name": "Acme", "tier": "Gold"}})
+            m, {"id": "r1", "formValues": {"q1": "Acme", "q2": "Gold"}})
 
         assert prerun == {"a" * 32: "Acme", "b" * 32: {"id": 1, "text": "Gold"}}, (
             "kick-off values must be keyed by timeline_id and typed per field")
@@ -437,7 +439,7 @@ class TestProcessStreetLaunchCarriesKickoffValues:
     def test_step_field_values_stay_on_the_task_path(self):
         m = self._migrator(self.CAPTURES)
         prerun, task_values = self._split(
-            m, {"id": "r1", "formValues": {"client-name": "Acme",
+            m, {"id": "r1", "formValues": {"q1": "Acme",
                                            "some-step-field": "x"}})
         assert prerun == {"a" * 32: "Acme"}
         assert task_values == {"some-step-field": "x"}
@@ -449,17 +451,17 @@ class TestProcessStreetLaunchCarriesKickoffValues:
         assert prerun == {}
         assert task_values == values
 
-    def test_unreadable_definitions_leave_every_value_on_the_task_path(self):
+    def test_unreadable_definitions_fail_the_run(self):
         """Guessing a prerun key is worse than not sending one: the API discards
-        unrecognised keys and still returns 201, so a guess is silent loss."""
+        unrecognised keys and still returns 201, so a guess is silent loss. On the
+        task path the value could end up in a step field with the same label."""
         class _Boom:
             def get(self, checklist_id): raise RuntimeError("403")
         m = self._migrator(self.CAPTURES)
         m.kickoff_cache = _Boom()
-        values = {"client-name": "Acme"}
-        prerun, task_values = self._split(m, {"id": "r1", "formValues": values})
-        assert prerun == {}
-        assert task_values == values
+        with pytest.raises(RuntimeError):
+            self._split(m, {"id": "r1", "formValues": {"q1": "Acme"}})
+        assert self._split(m, {"id": "r1", "formValues": {"some-step-field": "x"}}) == ({}, {"some-step-field": "x"})
 
 
 class TestPipefyLaunchCarriesKickoffValues:
@@ -485,7 +487,7 @@ class TestPipefyLaunchCarriesKickoffValues:
             "from typing import Any, Dict, Optional, Tuple\n"
             "import logging\n"
             "logger = logging.getLogger('t')\n"
-            "from shared.prerun_encoder import build_prerun_payload, resolve_capture\n"
+            "from shared.prerun_encoder import build_prerun_payload\n"
             "from shared.form_field_values import reshape_assignee_values\n"
             "class M:\n" + src[start:end], ns)
 
@@ -496,13 +498,15 @@ class TestPipefyLaunchCarriesKickoffValues:
                 return captures
 
         class _IDMapper:
-            def get_tallyfy_id(self, source_id, kind): return None
+            def get_tallyfy_id(self, source_id, kind):
+                return {("chk/client", "kickoff_label"): "Client", ("chk/priority", "kickoff_label"): "Priority"}.get((source_id, kind))
 
         obj = types.SimpleNamespace()
         obj.kickoff_cache = _Cache()
         obj.id_mapper = _IDMapper()
-        obj._collect_card_field_values = lambda card: (dict(raw_values), {})
-        return ns["M"]._split_kickoff_values(obj, {"id": "card1"}, checklist_id)
+        obj._collect_card_field_values = lambda card, checklist_id: ({f["field"]["id"]: f["value"] for f in card["fields"]}, {})
+        card = {"id": "card1", "fields": [{"field": {"id": name}, "value": value} for name, value in raw_values.items()]}
+        return ns["M"]._split_kickoff_values(obj, card, checklist_id)
 
     def test_kickoff_values_go_to_prerun(self):
         prerun, task_values = self._split(
@@ -517,10 +521,15 @@ class TestPipefyLaunchCarriesKickoffValues:
         assert prerun == {"c" * 32: "Acme"}
         assert task_values == {"step-only": "x"}
 
+    def test_the_same_field_of_another_pipe_is_not_a_kickoff_field(self):
+        # Pipefy makes the id of a field from its label, so several pipes have the same id.
+        assert self._split(self.CAPTURES, {"client": "Acme"}, "chk2") == ({}, {"client": "Acme"})
+
     def test_no_kickoff_fields_changes_nothing(self):
         values = {"step-only": "x"}
         assert self._split([], values) == ({}, values)
 
-    def test_unreadable_definitions_send_no_prerun(self):
-        values = {"client": "Acme"}
-        assert self._split(self.CAPTURES, values, boom=True) == ({}, values)
+    def test_unreadable_definitions_fail_the_card(self):
+        with pytest.raises(RuntimeError):
+            self._split(self.CAPTURES, {"client": "Acme"}, boom=True)
+        assert self._split(self.CAPTURES, {"step-only": "x"}, boom=True) == ({}, {"step-only": "x"})

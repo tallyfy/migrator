@@ -57,9 +57,15 @@ class TemplateTransformer:
         elif layout == 'timeline':
             # Timeline/Gantt - preserve dependencies
             blueprint['steps'] = self._transform_timeline_layout(tasks)
+            blueprint['sections'] = [section.get('name') for section in sections]
         else:
             # List or calendar - standard transformation
             blueprint['steps'] = self._transform_list_layout(sections, tasks)
+            blueprint['sections_without_tasks'] = [
+                section.get('name') for section in sections if not self._tasks_of(section, tasks)]
+        if sections and layout != 'timeline':
+            shown = [task['gid'] for section in sections for task in self._tasks_of(section, tasks)]
+            blueprint['tasks_without_section'] = [task.get('name') for task in tasks if task['gid'] not in shown]
         
         # Add workflow rules if any
         blueprint['rules'] = self._extract_workflow_rules(project)
@@ -137,6 +143,11 @@ class TemplateTransformer:
         
         return form_fields
     
+    def _tasks_of(self, section: Dict[str, Any], tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """The tasks of this section. Asana names it in each membership of a task."""
+        return [task for task in tasks
+                if any((membership.get('section') or {}).get('gid') == section['gid'] for membership in task['memberships'])]
+    
     def _transform_board_layout(self, sections: List[Dict[str, Any]],
                                tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Transform Kanban board layout to sequential steps.
@@ -158,9 +169,7 @@ class TemplateTransformer:
             section_gid = section.get('gid')
             
             # Get tasks in this section
-            section_tasks = [t for t in tasks 
-                           if any(s.get('gid') == section_gid 
-                                 for s in t.get('memberships', []))]
+            section_tasks = self._tasks_of(section, tasks)
             
             # Create step group for this board column
             # Entry step - notification when entering this phase
@@ -259,10 +268,7 @@ class TemplateTransformer:
         # Group tasks by section
         if sections:
             for section in sections:
-                section_gid = section.get('gid')
-                section_tasks = [t for t in tasks 
-                               if any(s.get('gid') == section_gid 
-                                     for s in t.get('memberships', []))]
+                section_tasks = self._tasks_of(section, tasks)
                 
                 if section_tasks:
                     # Add section header as informational step
@@ -309,16 +315,16 @@ class TemplateTransformer:
         
         step = {
             'order': order,
-            'name': task.get('name', 'Untitled Task'),
+            'name': task.get('name') or 'Untitled Task',
             'type': step_type,
             'description': task.get('notes', ''),
-            "assignees_form": self._transform_assignee(task.get("assignees_form")),
+            "assignees_form": self._transform_assignee(task.get('assignee')),
             'duration': self._calculate_duration(task),
             'form_fields': [],
+            'tags': [t.get('name') for t in task.get('tags', [])],
             'metadata': {
                 'original_gid': task.get('gid'),
-                'completed': task.get('completed', False),
-                'tags': [t.get('name') for t in task.get('tags', [])]
+                'completed': task.get('completed', False)
             }
         }
         
@@ -338,6 +344,9 @@ class TemplateTransformer:
             )
             if checklist_field:
                 step['form_fields'].append(checklist_field)
+        elif task.get('num_subtasks'):
+            # Asana gives only their number with the task.
+            step['number_of_subtasks'] = task['num_subtasks']
         
         # Add due date if present
         if task.get('due_on'):
@@ -357,12 +366,7 @@ class TemplateTransformer:
         if not assignee:
             return 'process_owner'
         
-        # Use email as identifier (will be mapped during user migration)
-        email = assignee.get('email')
-        if email:
-            return f"member:{email}"
-        
-        return 'process_owner'
+        return f"member:{assignee.get('email') or assignee.get('name') or assignee.get('gid')}"
     
     def _calculate_duration(self, task: Dict[str, Any]) -> int:
         """Calculate task duration in days.

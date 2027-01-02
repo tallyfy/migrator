@@ -23,6 +23,7 @@ class FieldTransformer:
             'multiple_choice': 'radio',
             'picture_choice': 'radio',
             'dropdown': 'dropdown',
+            'checkbox': 'multiselect',
             'yes_no': 'radio',
             'email': 'email',
             'number': 'text',
@@ -34,8 +35,8 @@ class FieldTransformer:
             'website': 'text',
             'phone_number': 'text',
             'payment': 'text',
-            'matrix': 'table',
             'ranking': 'multiselect',
+            'matrix': None,  # Skip it, each of its questions is a field
             'group': None,  # Skip group items
             'statement': None  # Skip statement items
         }
@@ -47,7 +48,7 @@ class FieldTransformer:
         field_type = field.get('type', 'short_text')
         
         # Skip non-field items
-        if field_type in ['group', 'statement', 'welcome_screen', 'thankyou_screen']:
+        if field_type in ['group', 'matrix', 'statement', 'welcome_screen', 'thankyou_screen']:
             return None
         
         tallyfy_type = self.type_map.get(field_type, 'text')
@@ -67,7 +68,7 @@ class FieldTransformer:
         }
         
         # Handle choice fields
-        if field_type in ['multiple_choice', 'picture_choice', 'dropdown']:
+        if field_type in ['multiple_choice', 'picture_choice', 'dropdown', 'checkbox']:
             choices = field.get('properties', {}).get('choices', [])
             tallyfy_field['options'] = self._transform_choices(choices)
             
@@ -106,32 +107,19 @@ class FieldTransformer:
                 left_label = labels.get('left')
                 right_label = labels.get('right')
                 if left_label or right_label:
-                    tallyfy_field['help_text'] = f"{left_label} ← → {right_label}"
-        
-        # Handle matrix
-        if field_type == 'matrix':
-            tallyfy_field['type'] = 'table'
-            rows = field.get('properties', {}).get('rows', [])
-            columns = field.get('properties', {}).get('columns', [])
-            
-            tallyfy_field['table_config'] = {
-                'rows': [r.get('label', '') for r in rows],
-                'columns': [c.get('label', '') for c in columns]
-            }
+                    tallyfy_field['guidance'] = f"{left_label} ← → {right_label}"
         
         # Handle ranking
         if field_type == 'ranking':
             choices = field.get('properties', {}).get('choices', [])
             tallyfy_field['options'] = self._transform_choices(choices)
-            tallyfy_field['help_text'] = 'Rank items in order of preference'
+            tallyfy_field['guidance'] = 'Rank items in order of preference'
         
         # Add validation rules
         tallyfy_field['validation'] = self._get_validation(field_type, field)
         
-        # Add logic jump info if present
-        if field.get('logic'):
-            tallyfy_field['metadata']['has_logic'] = True
-            tallyfy_field['metadata']['logic_count'] = len(field['logic'])
+        # Tallyfy has no place for a logic jump, so the report names it
+        tallyfy_field['logic'] = field.get('logic')
         
         return tallyfy_field
     
@@ -145,9 +133,9 @@ class FieldTransformer:
                 'label': choice.get('label', '')
             }
             
-            # Note if choice has image
+            # An option in Tallyfy has a text and no image
             if choice.get('attachment'):
-                option['metadata'] = {'has_image': True}
+                option['description'] = f"Image: {choice['attachment'].get('href', '')}"
             
             options.append(option)
         
@@ -177,8 +165,6 @@ class FieldTransformer:
                 rules.append(f"max:{max_length}")
             elif field_type == 'short_text':
                 rules.append('max:255')
-            else:
-                rules.append('max:6000')
         
         # Required validation
         if validations.get('required'):
@@ -220,7 +206,7 @@ class FieldTransformer:
         
         if field_type == 'matrix':
             complexity['complexity'] = 'medium'
-            complexity['issues'].append('Matrix to table transformation')
+            complexity['issues'].append('Each question of the matrix becomes a field')
         
         if field.get('properties', {}).get('randomize'):
             complexity['issues'].append('Choice randomization not supported')
