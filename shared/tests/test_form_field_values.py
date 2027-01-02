@@ -904,6 +904,24 @@ class TestPipefyCardFields:
         with pytest.raises(RuntimeError):
             orchestrator._migrate_card_fields(self.CARD, 'run_1', 'chk')
 
+    def test_the_report_does_not_warn_about_ids(self, tmp_path):
+        """It does when fewer than half of the ids are found. Here all fields are in the start form."""
+        module, names = load_orchestrator('pipefy', 'ffv_pipefy_main'), [f'question {number}' for number in range(40)]
+        orchestrator = make_orchestrator(module.PipefyMigrationOrchestrator)
+        orchestrator.id_mapper = module.IDMapper(str(tmp_path / 'ids.db'))
+        for name in names:
+            orchestrator.id_mapper.add_mapping(name, 'made up', 'field')  # The transformer does this
+        orchestrator._store_kickoff_labels('chk', [{'external_ref': name, 'label': name} for name in names])
+        orchestrator.kickoff_cache = MagicMock()
+        orchestrator.kickoff_cache.get.return_value = [{'id': name, 'label': name, 'field_type': 'text'} for name in names]
+        card = {'fields': [{'field': {'id': name, 'label': name}, 'value': 'x'} for name in names]}
+
+        prerun, task_values = orchestrator._split_kickoff_values(card, 'chk')
+        orchestrator._migrate_card_fields(card, 'run_1', 'chk', only_values=task_values)
+
+        assert (len(prerun), task_values) == (40, {})
+        assert module.MigrationValidator(None, None, orchestrator.id_mapper)._validate_mappings()['passed']
+
 
 class TestPipefyPipePhaseShape:
     """
@@ -1029,7 +1047,7 @@ class TestPipefyPipePhaseShape:
 
     def test_two_pipes_with_the_same_field_ids(self):
         """Pipefy makes the id of a field from its label, so a copy of a pipe has the same ids."""
-        orchestrator, ids = self.build(), {}
+        orchestrator, ids = self.build(), {('notes', 'field'): 'made up', ('notes_1', 'field'): 'made up'}  # The transformer adds these
         orchestrator.id_mapper.add_mapping.side_effect = lambda source, live, kind: ids.update({(source, kind): live})
         orchestrator.id_mapper.get_tallyfy_id.side_effect = lambda source, kind: ids.get((source, kind))
         source, client = orchestrator.pipefy_client, orchestrator.tallyfy_client
@@ -1052,6 +1070,7 @@ class TestPipefyPipePhaseShape:
         cards = orchestrator._phase_cards(dry_run=False)
 
         assert (cards['successful'], cards['errors']) == (2, [])
+        assert [kind for _, kind in ids if 'field' in kind] == ['field'] * 2 + ['step_field'] * 2  # The report counts 'field'
         assert [call.args[0]['prerun'] for call in client.create_process.call_args_list] == [
             {'start field of chk_A': 'first'}, {'start field of chk_B': 'first'}]
         assert [call.args for call in client.update_task_form_field_values.call_args_list] == [

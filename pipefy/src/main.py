@@ -496,7 +496,7 @@ class PipefyMigrationOrchestrator:
                             live_id = created_capture.get('id')
                             if live_id:
                                 self.id_mapper.add_mapping(
-                                    f'{checklist_id}/{source_field_id}', str(live_id), 'field'
+                                    f'{checklist_id}/{source_field_id}', str(live_id), 'step_field'
                                 )
 
                 # Map pipe ID. Only now, because no process may start from a template that lacks a step.
@@ -939,7 +939,8 @@ class PipefyMigrationOrchestrator:
             if value in (None, '', []):
                 continue
 
-            key = self.id_mapper.get_tallyfy_id(f'{checklist_id}/{source_id}', 'field') or source_id
+            key = (self.id_mapper.get_tallyfy_id(f'{checklist_id}/{source_id}', 'step_field')
+                   or self.id_mapper.get_tallyfy_id(source_id, 'field') or source_id)
             if key in (None, ''):
                 logger.warning(
                     "Skipping a card field with no id and no mapping: %r", definition
