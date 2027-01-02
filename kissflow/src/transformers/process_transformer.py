@@ -45,6 +45,12 @@ class ProcessTransformer:
             }
         }
         
+        # A field is only asked where a step or the kick-off form names it
+        asked = {field.get('alias') for step in [{'form_fields': blueprint['kick_off_form']}, *blueprint['steps']]
+                 for field in step.get('form_fields', [])}
+        blueprint['fields_not_asked'] = [
+            self.field_transformer.transform_field_definition(field) for field in fields if f"kissflow_{field.get('Id', '')}" not in asked]
+        
         # Add automation rules if present
         if workflow.get('Automations'):
             blueprint['rules'] = self._transform_automations(workflow['Automations'])
@@ -130,11 +136,11 @@ class ProcessTransformer:
                 "assignees_form": self._transform_assignee(wf_step.get('Assignee')),
                 'duration': self._calculate_duration(wf_step),
                 'form_fields': [],
+                'conditions': wf_step.get('Conditions'),
+                'integrations': wf_step.get('Integrations'),
                 'metadata': {
                     'original_id': wf_step.get('Id'),
-                    'original_type': step_type,
-                    'conditions': wf_step.get('Conditions'),
-                    'integrations': wf_step.get('Integrations')
+                    'original_type': step_type
                 }
             }
             
@@ -279,10 +285,10 @@ class ProcessTransformer:
                     'description': f"{task.get('Description', '')}\n\n*Originally parallel with other [Parallel] tasks*",
                     "assignees_form": self._transform_assignee(task.get('Assignee')),
                     'duration': self._calculate_duration(task),
+                    'branch': branch.get('Name'),
                     'metadata': {
                         'was_parallel': True,
-                        'parallel_group': parallel.get('Id'),
-                        'branch': branch.get('Name')
+                        'parallel_group': parallel.get('Id')
                     }
                 }
                 steps.append(step)

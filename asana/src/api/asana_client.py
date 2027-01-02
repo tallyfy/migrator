@@ -244,7 +244,7 @@ class AsanaClient:
             List of task objects
         """
         params = {
-            'opt_fields': 'gid,name,notes,completed,completed_at,created_at,modified_at,due_on,due_at,start_on,start_at,assignee,projects,memberships.section.gid,tags,custom_fields,parent,dependencies,dependents,attachments,followers'
+            'opt_fields': 'gid,name,notes,completed,completed_at,created_at,modified_at,due_on,due_at,start_on,start_at,assignee.name,projects,memberships.section.gid,tags.name,custom_fields,num_subtasks,parent,dependencies,dependents,attachments,followers'
         }
         
         if project_gid:

@@ -144,6 +144,10 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ./migrate.sh --invite-missing-members
 ```
 
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the labels of a pipe, the phases that a card can move to, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+
 ## What Gets Migrated
 
 ### ✅ Successfully Migrated

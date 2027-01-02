@@ -33,6 +33,7 @@ from src.utils.logger_config import setup_logger
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
 from shared.missing_members import add_invite_switch, dry_run_is_set, one_per_person
+from shared.templates import left_out
 
 logger = setup_logger(__name__)
 
@@ -70,6 +71,7 @@ class SurveyMonkeyMigrator:
         # the target template knows.
         self.kickoff_fields = KickoffFieldCache(self.tallyfy)
         self.user_transformer = UserTransformer()
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
         self.missing_members = self.tallyfy.missing_members(
             config.get('invite_missing_members', False), self.dry_run
         )
@@ -380,6 +382,7 @@ class SurveyMonkeyMigrator:
                         blueprint.get('steps'),
                         prerun=kickoff_fields or None
                     )
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
 
                     if result:
                         template_mapping[survey_id] = result.get('id', '')
@@ -610,6 +613,8 @@ class SurveyMonkeyMigrator:
                 'users_migrated': self.stats['users_migrated']
             },
             **self.missing_members.report(),
+            'incomplete_templates': self.tallyfy.incomplete_templates,
+            'left_out': self.left_out,
             'validation': validation_results,
             'errors': self.stats['errors'],
             'ai_enhanced': bool(self.ai_client)

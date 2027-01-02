@@ -33,6 +33,7 @@ The validation rules both paths share (``CaptureRequestValidator::addCapturesRul
     columns.*.id    required, integer
     columns.*.label required, string
     position    integer
+    field_validation    a LIST of rules, each one of ``ANSWER_RULE``
 
 The migrator's own ``FieldTransformer`` emits a different shape -- ``type``
 rather than ``field_type``, ``select`` rather than ``dropdown``, and options
@@ -41,7 +42,8 @@ that transformer untouched while still producing a payload the API accepts.
 """
 
 import logging
-from typing import Any, Dict, Iterable, List, Optional
+import re
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,7 @@ __all__ = [
     'OPTION_BEARING_FIELD_TYPES',
     'normalize_capture',
     'normalize_captures',
+    'read_capture',
 ]
 
 #: Mirrors ``Capture::$field_types`` in api-v2.
@@ -66,8 +69,21 @@ CAPTURE_FIELD_TYPES = frozenset({
     'assignees_form',
 })
 
+#: What Tallyfy gets of a field. It ignores each key that it doesn't know.
+CAPTURE_KEYS = frozenset({
+    'label', 'field_type', 'required', 'guidance', 'position', 'options', 'columns', 'field_validation',
+    'prefix', 'suffix',
+})
+
 #: Field types for which api-v2 makes ``options`` mandatory.
 OPTION_BEARING_FIELD_TYPES = frozenset({'radio', 'dropdown', 'multiselect'})
+
+#: What is read of an option. The transformers write more, such as its colour.
+OPTION_KEYS = ('id', 'text', 'label', 'name', 'value', 'description')
+
+#: The rules for an answer that Tallyfy takes in ``field_validation``. ``required`` isn't one
+#: of them, because a field has a key of its own for it.
+ANSWER_RULE = re.compile(r'numeric|integer|string|email|phone|alpha|alpha_num|alpha_dash|url|(max|min):[0-9]+')
 
 #: Source ``type`` values that do not match a Tallyfy field type 1:1.
 _FIELD_TYPE_ALIASES = {
@@ -95,6 +111,9 @@ _FIELD_TYPE_ALIASES = {
     'members': 'assignees_form',
     'assignee_select': 'assignees_form',
     'files': 'file',
+    'file_upload': 'file',
+    'radio_buttons': 'radio',
+    'assignee_picker': 'assignees_form',
 }
 
 
@@ -154,6 +173,10 @@ def _fill_generated_ids(
         next_id += 1
 
 
+def _option_text(option: Dict[str, Any]) -> Any:
+    return option.get('text', option.get('label', option.get('name', option.get('value'))))
+
+
 def _normalize_options(raw_options: Any) -> List[Dict[str, Any]]:
     normalized: List[Dict[str, Any]] = []
     if not isinstance(raw_options, Iterable) or isinstance(raw_options, (str, bytes, dict)):
@@ -164,7 +187,7 @@ def _normalize_options(raw_options: Any) -> List[Dict[str, Any]]:
 
     for index, option in enumerate(raw_options, start=1):
         if isinstance(option, dict):
-            text = option.get('text', option.get('label', option.get('name', option.get('value'))))
+            text = _option_text(option)
             raw_id = option.get('id', option.get('value'))
         else:
             # Some transformers emit a bare list of strings.
@@ -247,6 +270,11 @@ def normalize_capture(capture: Dict[str, Any], position: Optional[int] = None) -
             coercing them would recreate the class of bug this module exists to
             prevent.
     """
+    return read_capture(capture, position)[0]
+
+
+def read_capture(capture: Dict[str, Any], position: Optional[int] = None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """The field as :func:`normalize_capture` returns it, and what Tallyfy has no place for."""
     if not isinstance(capture, dict):
         raise TypeError(
             'capture must be a dict describing a form field, got '
@@ -274,18 +302,43 @@ def normalize_capture(capture: Dict[str, Any], position: Optional[int] = None) -
                 "migrated as `text` and its original type is lost.",
                 field_type, capture.get('label') or capture.get('name'),
             )
+            normalized['type'] = field_type
         field_type = 'text'
     normalized['field_type'] = field_type
 
-    # ``label`` is required.
-    label = normalized.get('label') or normalized.get('name') or normalized.get('title')
+    # ``label`` is required. A ``name`` beside it is a name for machines.
+    names = [normalized.pop(key, None) for key in ('label', 'name', 'title')]
+    label = next(filter(None, names), names[-1])
     normalized['label'] = str(label) if label is not None else 'Untitled field'
+
+    # The text below the label. Each transformer has its own name for it.
+    texts = [normalized.pop(key, None) for key in ('guidance', 'description', 'help_text')]
+    texts = list(dict.fromkeys(text for text in texts if text))
+    if texts:
+        normalized['guidance'] = '\n'.join(texts)
 
     # ``required`` must be PRESENT and boolean.  Some transformers (Pipefy,
     # Process Street) emit ``is_required`` instead of ``required``.
-    normalized['required'] = bool(
-        normalized.get('required', normalized.get('is_required', False))
-    )
+    is_required = normalized.pop('is_required', False)
+    normalized['required'] = bool(normalized.get('required', is_required))
+
+    # The transformers write the rules for an answer in one text, such as "email|required".
+    # A rule that Tallyfy doesn't take stays under ``validation``, for the report. The field
+    # itself says that it is required, or a date.
+    rules = normalized.pop('field_validation', None) or normalized.pop('validation', None) or []
+    if isinstance(rules, str):
+        rules = rules.split('|')
+    if isinstance(rules, dict):
+        # Its type is the type of the field once more.
+        normalized['validation'], rules = {key: rule for key, rule in rules.items() if key != 'type'}, []
+    if raw_type == 'number':
+        rules = list(dict.fromkeys(['numeric', *rules]))
+    known = [rule for rule in rules if ANSWER_RULE.fullmatch(rule)]
+    unknown = [rule for rule in rules if rule not in [*known, 'required', 'date']]
+    if known:
+        normalized['field_validation'] = known
+    if unknown:
+        normalized['validation'] = unknown
 
     # Options may arrive nested under ``config``.
     config = normalized.get('config')
@@ -306,22 +359,32 @@ def normalize_capture(capture: Dict[str, Any], position: Optional[int] = None) -
             # placeholder keeps the field (and therefore its values) migrating
             # instead of failing the whole template.
             options = [{'id': 1, 'text': str(normalized['label'])}]
+            normalized['made_up_options'] = [str(normalized['label'])]
+        if field_type == 'radio' and len(options) < 2:
+            normalized['field_type'] = 'dropdown'  # Tallyfy refuses a radio with one option.
         normalized['options'] = options
+        normalized['more_about_options'] = {
+            _option_text(option): {key: value for key, value in option.items() if key not in OPTION_KEYS}
+            for option in raw_options or [] if isinstance(option, dict)}
     elif raw_options is not None:
         normalized.pop('options', None)
+        normalized['unused_options'] = raw_options
 
     if field_type == 'table':
         columns = _normalize_columns(raw_columns)
         if not columns:
             columns = [{'id': 1, 'label': str(normalized['label'])}]
+            normalized['made_up_columns'] = [str(normalized['label'])]
         normalized['columns'] = columns
     elif raw_columns is not None:
         normalized.pop('columns', None)
+        normalized['unused_columns'] = raw_columns
 
     if position is not None:
         normalized['position'] = int(position)
 
-    return normalized
+    field = {key: value for key, value in normalized.items() if key in CAPTURE_KEYS}
+    return field, {key: value for key, value in normalized.items() if key not in CAPTURE_KEYS}
 
 
 def normalize_captures(captures: Any) -> List[Dict[str, Any]]:

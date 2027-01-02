@@ -154,8 +154,13 @@ class TestNormalizeCapture:
 
     def test_every_declared_field_type_survives(self):
         for field_type in CAPTURE_FIELD_TYPES:
-            out = normalize_capture({'label': 'X', 'field_type': field_type})
+            out = normalize_capture({'label': 'X', 'field_type': field_type, 'options': ['A', 'B']})
             assert out['field_type'] == field_type
+
+    def test_a_radio_has_two_options_or_is_a_dropdown(self):
+        """Tallyfy refuses a radio with one option."""
+        assert normalize_capture({'label': 'X', 'type': 'radio', 'options': ['A', 'B']})['field_type'] == 'radio'
+        assert normalize_capture({'label': 'X', 'type': 'radio', 'options': ['A']})['field_type'] == 'dropdown'
 
     def test_label_is_always_present(self):
         """`label` is `required` -- a missing one is a 422, not a default."""
@@ -177,6 +182,15 @@ class TestNormalizeCapture:
         out = normalize_capture({'label': 'X', 'required': True, 'is_required': False})
         assert out['required'] is True
 
+    @pytest.mark.parametrize('rules, sent', [
+        ('email|required', ['email']), ('numeric|min:1|max:10|required', ['numeric', 'min:1', 'max:10']), ('max:255', ['max:255']),
+        ('required', None), ('date', None), ('numeric|min:-5|max:0.5', ['numeric']), (r'regex:^[\d\s]+$|required', None),
+        ('emails', None), (['url'], ['url']), (None, None),
+    ])
+    def test_the_rules_for_an_answer_are_a_list_that_tallyfy_takes(self, rules, sent):
+        field = normalize_capture({'type': 'text', 'label': 'L', 'field_validation': rules})
+        assert field.get('field_validation') == sent
+
     def test_options_are_lifted_from_config_and_rekeyed(self):
         out = normalize_capture({
             'label': 'Plan', 'type': 'select',
@@ -184,7 +198,7 @@ class TestNormalizeCapture:
                                    {'value': 8, 'label': 'Enterprise'}]},
         })
         assert out['options'] == [{'id': 7, 'text': 'Pro'}, {'id': 8, 'text': 'Enterprise'}]
-        assert 'options' not in out['config'], 'options must not be sent twice'
+        assert 'config' not in out, 'options must not be sent twice'
 
     def test_option_ids_are_integers_even_when_the_source_uses_slugs(self):
         """`options.*.id` is `required|integer`; a slug id is a 422."""
@@ -411,7 +425,7 @@ class TestAliasesCoverWhatTheTransformersActuallyEmit:
                         mapping = ast.literal_eval(stmt.value)
 
         emitted = mapping.get(source, 'text')
-        final = normalize_capture({'label': 'X', 'type': emitted})['field_type']
+        final = normalize_capture({'label': 'X', 'type': emitted, 'options': ['A', 'B']})['field_type']
         assert final == expected, (
             f'Pipefy {source!r} -> transformer {emitted!r} -> Tallyfy {final!r}, '
             f'expected {expected!r}'
@@ -577,7 +591,6 @@ class TestStepCaptureWireContract:
 
         assert prerun == [{
             'label': 'Plan',
-            'config': {},
             'field_type': 'dropdown',
             'required': False,
             'options': [{'id': 1, 'text': 'Gold'}],

@@ -128,15 +128,26 @@ Every client creates a template with `post_template()` from `shared/templates.py
 refuses a template without a `title` or a `type`, and the function sets both. It sends
 `procedure` as the type, cuts a title at 250 characters, and sends a `description` as
 `summary`, which is the API's name for it. Don't send an `id` for a new form field. Tallyfy
-gives a field its id, and refuses one that it doesn't know.
+gives a field its id, and refuses one that it doesn't know. `field_validation` is a list of
+the rules for an answer. `normalize_capture()` writes it, without the rules that Tallyfy
+doesn't know.
 
 Tallyfy answers with the new template, step, field or process inside `data`. Read the id
 there, because the next request needs it. `steps` in the body of a template are ignored, so
-each step needs its own request. asana, kissflow and monday make a template and its steps
-with `post_template_with_steps()`. When a step fails, the other steps are still sent. The
-template then counts as failed, no process starts from it, and the report names the step and
-the reason under `incomplete_templates`. The same happens when the source gives no steps.
-bpmn doesn't send its steps yet (#30).
+each step needs its own request. All clients except those of pipefy and process-street make
+a template and its steps with `post_template_with_steps()`. When a step fails, the other
+steps are still sent. The template then counts as failed, no process starts from it, and the
+report names the step and the reason under `incomplete_templates`. The same happens when the
+source gives no steps.
+
+Tallyfy ignores a key that it doesn't know, so a part with a wrong name is lost without an
+error. Don't write the request for a step in a client. `step_body()` turns the words of a
+transformer into those of Tallyfy, and `normalize_capture()` does the same for a form field.
+`left_out()` names everything else that the transformer wrote, and a `main.py`
+that creates templates puts it in its report under `left_out`. When a transformer drops a
+part of the source, give that part a key of its own on the template or the step, and it is
+named too. `shared/tests/test_template_parts.py` counts the parts of a made-up source for
+all 17 migrators. Each one has to arrive at a local server or stand in the list.
 
 Tallyfy answers 429 when it gets too many requests. For a template, and for the steps that
 `post_template_with_steps()` sends, the shared code waits as long as Tallyfy asks and sends

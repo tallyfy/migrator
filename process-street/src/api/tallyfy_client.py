@@ -25,7 +25,7 @@ sys.path.insert(
 from shared.capture_shapes import normalize_capture, normalize_captures
 from shared.missing_members import MissingMembers
 from shared.tallyfy_queries import all_rows, member_by_email
-from shared.templates import post_template
+from shared.templates import post_template, step_body
 
 logger = logging.getLogger(__name__)
 
@@ -324,19 +324,9 @@ class TallyfyClient:
         Returns:
             Created step object
         """
-        if 'id' not in step_data:
-            step_data['id'] = self._generate_hash_id('stp')
-        
-        step_data['checklist_id'] = checklist_id
-        
-        # Set defaults
-        if 'task_type' not in step_data:
-            step_data['task_type'] = 'normal'
-        if 'position' not in step_data:
-            step_data['position'] = 0
-        
-        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/checklists/{checklist_id}/steps', json=step_data)['data']
-        
+        body = {**step_body(step_data), 'checklist_id': checklist_id}
+        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/checklists/{checklist_id}/steps', json=body)['data']
+
         self.stats['data_imported'].setdefault('steps', 0)
         self.stats['data_imported']['steps'] += 1
         

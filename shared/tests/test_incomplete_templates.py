@@ -1,5 +1,6 @@
 """
-What a migration does with a template whose steps are missing in Tallyfy.
+What a migration does with the steps of a template, and with a template whose steps are
+missing in Tallyfy.
 
 Tallyfy refuses them, or the source gives none. Each migrator runs from its command line,
 as in test_missing_members.py. It doesn't count such a template as migrated, names it in
@@ -36,6 +37,34 @@ WITHOUT_STEPS = {
     'kissflow': ('Purchase', {'get_process_workflow': {'Steps': []}}),
 }
 
+# A survey and a form with so many questions that each part of them becomes a step.
+ADDRESS = {'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': 'Your address'}], 'validation': {'type': 'email'}}
+AGE = {'family': 'open_ended', 'subtype': 'numerical', 'headings': [{'heading': 'Age'}], 'required': None}
+COLOUR = {'family': 'single_choice', 'subtype': 'vertical', 'headings': [{'heading': 'Colour'}],
+          'answers': {'choices': [{'id': '7', 'text': 'Red'}, {'id': '8', 'text': 'Blue'}]}}
+NEEDED = {'required': {'text': 'Please answer.'}}
+LONG_SURVEY = {'/surveys/s1/details': {'id': 's1', 'title': 'Contact', 'pages': [
+    {'id': 'p1', 'title': 'You', 'questions': [{'id': 'q1', **ADDRESS, **NEEDED}, {'id': 'q2', **AGE}]},
+    {'id': 'p2', 'title': '', 'questions': [{'id': 'q3', **COLOUR, **NEEDED}]},
+    {'id': 'p3', 'title': 'Thanks', 'questions': [{'id': 'q4', 'family': 'presentation', 'subtype': 'image'}]},
+]}}
+LONG_FORM = {'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [
+    {'id': f'q{number}', 'ref': f'q{number}', 'type': kind, 'title': f'{kind} {number}', 'validations': {'required': True}}
+    for number, kind in enumerate(['email', 'number', 'website', 'phone_number', 'date', 'long_text', *['short_text'] * 10])
+]}}
+# The steps with the questions of each one, and the rules for the answers.
+QUESTIONS = {
+    'surveymonkey': (LONG_SURVEY, 'surveys_migrated', [
+        ('You', [('Your address', ['email']), ('Age', ['numeric'])]), ('Page 2', [('Colour', None)]), ('Thanks', []),
+    ]),
+    'typeform': (LONG_FORM, 'forms_migrated', [
+        ('Section 1', [
+            ('email 0', ['email']), ('number 1', ['numeric']), ('website 2', ['url']), ('phone_number 3', None), ('date 4', None),
+            ('long_text 5', ['max:6000']), *((f'short_text {number}', ['max:255']) for number in range(6, 10))]),
+        ('Section 2', [(f'short_text {number}', ['max:255']) for number in range(10, 16)]),
+    ]),
+}
+
 
 def migrated(vendor, folder):
     """How many templates the report counts."""
@@ -48,11 +77,15 @@ def migrated(vendor, folder):
     return sum(int(count) for _, count in parts)
 
 
+def in_report(folder, name):
+    """The list with this name. Each report has it in the same words, also the one that is a text."""
+    text, key = newest_text(folder), f'"{name}": '
+    entries, _ = json.JSONDecoder().raw_decode(text, text.index(key) + len(key))
+    return entries
+
+
 def incomplete(folder):
-    """The same words in each report, also in the one that is a text."""
-    text, key = newest_text(folder), '"incomplete_templates": '
-    templates, _ = json.JSONDecoder().raw_decode(text, text.index(key) + len(key))
-    return templates
+    return in_report(folder, 'incomplete_templates')
 
 
 @pytest.mark.parametrize('vendor', sorted(TEMPLATES))
@@ -76,6 +109,20 @@ class TestStepsOfAMigration:
             {'template': template, 'step': step, 'reason': 'The title is not allowed.'}
             for template, steps in TEMPLATES[vendor].items() for step in steps]
         assert migrated(vendor, tmp_path) == 0
+
+
+@pytest.mark.parametrize('vendor', sorted(QUESTIONS))
+def test_the_questions_of_each_part_go_with_its_step(vendor, tallyfy, tmp_path):
+    source, counted, parts = QUESTIONS[vendor]
+    start(vendor, tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]', SOURCE=json.dumps(source))
+    steps = posted(tallyfy, f'{INSIDE}/checklists/c1/steps')
+    assert [(step['title'], [(field['label'], field.get('field_validation')) for field in step.get('captures', [])]) for step in steps] == [
+        *parts, ('Validate Submission', []), ('Process Data', [])]
+    report = newest_report(tmp_path)
+    assert report['statistics'][counted] == 1
+    # The answers only fit the kick-off form, and this template has none. The report says so.
+    (error,) = report['errors']
+    assert 'no kick-off fields' in error
 
 
 @pytest.mark.parametrize('vendor', sorted(WITHOUT_STEPS))

@@ -38,11 +38,23 @@ class TemplateTransformer:
         logger.info(f"Transforming SurveyMonkey '{title}' with {len(all_questions)} questions across {len(pages)} pages, complexity: {complexity}")
 
         if complexity == 'simple':
-            return self._create_simple_blueprint(survey, all_questions)
+            blueprint = self._create_simple_blueprint(survey, all_questions)
         elif complexity == 'medium':
-            return self._create_page_based_blueprint(survey)
+            blueprint = self._create_page_based_blueprint(survey)
         else:
-            return self._create_complex_blueprint(survey, all_questions)
+            blueprint = self._create_complex_blueprint(survey, all_questions)
+
+        # Tallyfy has no place for these, so the report names them. Not each page is a step.
+        steps = blueprint['steps']
+        names = [step['name'] for step in steps]
+        asked = [field['name'] for part in [blueprint.get('kickoff_form', {}), *steps]
+                 for field in part.get('fields', part.get('form_fields', []))]
+        blueprint['texts_between_questions'] = [
+            [page.get('title'), page.get('description')] for page in pages if page.get('title') not in names
+        ] + [question.get('headings') for question in all_questions if question.get('family') == 'presentation']
+        blueprint['questions_not_asked'] = self.field_transformer.transform_batch(
+            [question for question in all_questions if f"field_{question.get('id', '')}" not in asked])
+        return blueprint
 
     def _assess_complexity(self, survey: Dict[str, Any],
                           all_questions: List[Dict[str, Any]]) -> str:

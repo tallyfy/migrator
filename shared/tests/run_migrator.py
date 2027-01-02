@@ -141,8 +141,12 @@ def surveymonkey(client, method, address, **kwargs):
             {'id': 'q1', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': 'Your address'}]},
         ]}]},
         '/surveys/s1/responses/bulk': SURVEYMONKEY_RESPONSES,
+        **json.loads(os.getenv('SOURCE', '{}')),
     }[address]
 
+
+# Stands for the real method of the client. It gets what it asks for from the methods beside it.
+REAL = object()
 
 # The source client each main.py uses, and what its methods answer, or a function that
 # gives the answer. Every other method answers []. The client of SurveyMonkey is the real
@@ -184,6 +188,7 @@ SOURCES = {
     'process-street': ('ProcessStreetClient', {
         'discover_all_data': {'counts': {}, 'totals': {'total_objects': 0}},
         'list_users': PROCESS_STREET_PEOPLE,
+        'get_workflow': REAL,
         'get_statistics': {'api_calls': 1, 'start_time': datetime(2026, 1, 1)},
     }),
     'rocketlane': ('RocketLaneClient', {
@@ -225,6 +230,8 @@ class Source:
             if method == os.getenv('REFUSED'):
                 raise requests.HTTPError('401 Client Error: Unauthorized')
             given = self._answers.get(method, [])
+            if given is REAL:
+                return getattr(self._client, method)(self, *args, **kwargs)
             return given(*args, **kwargs) if callable(given) else given
         return answer
 
@@ -264,6 +271,9 @@ def configuration(vendor, address):
             config = yaml.safe_load(file)
         config['storage']['mapping_database']['path'] = 'mappings.db'
         config['storage']['checkpoints']['directory'] = 'checkpoints'
+        # The settings of pipefy name this phase "structure", and its main.py doesn't know that one.
+        phases = config['migration']['phases']
+        config['migration']['phases'] = ['pipes' if phase == 'structure' else phase for phase in phases]
         return ['--config', save(config)]
     return []
 

@@ -150,6 +150,10 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 `python3 -m src.main` has the same switch.
 
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the tags of a board, and with a Kanban view the columns that no step shows. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so. After a run that stopped midway, the report has only the boards of the last run.
+
 ### A template without all of its steps
 
 The migration creates a template and then its steps, one by one. When a step fails, the others are still sent, and the template stays in Tallyfy without that step. The migration doesn't count such a template as migrated and starts no process from it. The report names the template, the step and the reason under `incomplete_templates`. A dry run creates nothing, so it can't tell you about it.

@@ -135,6 +135,8 @@ class FieldTransformer:
                     'value': 'other',
                     'label': other.get('text', 'Other')
                 })
+            elif other:
+                tallyfy_field['comment_field'] = other.get('text')
 
         # Handle matrix questions
         if family == 'matrix':
@@ -142,7 +144,7 @@ class FieldTransformer:
             rows = answers.get('rows', [])
             choices = answers.get('choices', [])
 
-            tallyfy_field['help_text'] = self._format_matrix_help(rows, choices)
+            tallyfy_field['guidance'] = self._format_matrix_help(rows, choices)
             tallyfy_field['metadata']['matrix_rows'] = len(rows)
             tallyfy_field['metadata']['matrix_columns'] = len(choices)
 
@@ -150,23 +152,28 @@ class FieldTransformer:
         if family == 'ranking':
             answers = question.get('answers', {})
             choices = answers.get('choices', [])
-            tallyfy_field['help_text'] = 'Rank the following items in order of preference:\n' + \
+            tallyfy_field['guidance'] = 'Rank the following items in order of preference:\n' + \
                 '\n'.join(f"- {c.get('text', '')}" for c in choices)
 
         # Handle demographic questions (generate multiple sub-fields)
         if family == 'demographic':
             tallyfy_field['metadata']['is_demographic'] = True
-            tallyfy_field['metadata']['sub_fields'] = self._get_demographic_sub_fields(question)
+            sub_fields = self._get_demographic_sub_fields(question)
+            tallyfy_field['metadata']['sub_fields'] = sub_fields
+            tallyfy_field['guidance'] = 'Please give: ' + ', '.join(field['name'] for field in sub_fields)
 
         # Handle slider / star rating
         if family == 'slider':
             answers = question.get('answers', {})
-            tallyfy_field['help_text'] = f"Scale: {answers.get('min', 0)} to {answers.get('max', 100)}"
+            tallyfy_field['guidance'] = f"Scale: {answers.get('min', 0)} to {answers.get('max', 100)}"
 
         # Handle datetime
         if family == 'datetime':
             if subtype == 'both':
-                tallyfy_field['help_text'] = 'Enter date and time'
+                tallyfy_field['guidance'] = 'Enter date and time'
+
+        # Tallyfy can't shuffle the choices, so the report names it
+        tallyfy_field['sorting'] = question.get('sorting')
 
         # Add validation rules
         tallyfy_field['validation'] = self._get_validation(family, subtype, question)
@@ -193,9 +200,9 @@ class FieldTransformer:
                 'label': choice.get('text', '')
             }
 
-            # Note if choice has image
+            # An option in Tallyfy has a text and no image
             if choice.get('image'):
-                option['metadata'] = {'has_image': True, 'image_url': choice['image'].get('url')}
+                option['description'] = f"Image: {choice['image'].get('url', '')}"
 
             options.append(option)
 
@@ -235,28 +242,19 @@ class FieldTransformer:
         rules = []
 
         # Type-specific validation
-        if family == 'open_ended' and subtype == 'numerical':
-            rules.append('numeric')
-            validation = question.get('validation', {})
-            if validation.get('min'):
-                rules.append(f"min:{validation['min']}")
-            if validation.get('max'):
-                rules.append(f"max:{validation['max']}")
-
-        elif family == 'datetime':
-            if subtype == 'date':
-                rules.append('date')
-
-        elif family == 'open_ended':
-            validation = question.get('validation', {})
-            if validation.get('type') == 'email':
-                rules.append('email')
-            elif validation.get('type') == 'integer':
+        if family == 'open_ended':
+            validation = question.get('validation') or {}
+            if subtype == 'numerical' or validation.get('type') == 'integer':
                 rules.append('numeric')
-            elif validation.get('min_length'):
-                rules.append(f"min:{validation['min_length']}")
-            elif validation.get('max_length'):
-                rules.append(f"max:{validation['max_length']}")
+            elif validation.get('type') == 'email':
+                rules.append('email')
+            for limit in ('min', 'max'):
+                value = validation.get(limit, validation.get(f'{limit}_length'))
+                if value not in (None, ''):
+                    rules.append(f'{limit}:{value}')
+
+        elif family == 'datetime' and subtype == 'date':
+            rules.append('date')
 
         # Required validation
         required = question.get('required', {})

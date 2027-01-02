@@ -164,7 +164,7 @@ class PhaseToStepTransformer:
             tallyfy_steps.append(entry_step)
             
             # Step 2: Phase work (fields and tasks)
-            if phase.get('fields'):
+            if phase.get('fields') or phase.get('description'):
                 work_step = {
                     'id': self._generate_tallyfy_id('stp', f"{phase_id}_work"),
                     'title': f"📝 Complete {phase_name}",
@@ -258,15 +258,7 @@ class PhaseToStepTransformer:
         tallyfy_captures = []
         
         for field in pipefy_fields:
-            try:
-                transformed = field_transformer.transform_field(field)
-                tallyfy_captures.append(transformed)
-            except Exception as e:
-                logger.warning(f"Failed to transform field {field.get('id')}: {e}")
-                self.transformation_stats['warnings'].append({
-                    'field_id': field.get('id'),
-                    'error': str(e)
-                })
+            tallyfy_captures.append(field_transformer.transform_field(field))
         
         return tallyfy_captures
     
@@ -290,14 +282,11 @@ class PhaseToStepTransformer:
         tallyfy_captures = []
 
         for start_field in start_fields:
-            try:
-                field = field_transformer.transform_field(start_field)
-                # Mark as start form field
-                field['metadata'] = field.get('metadata', {})
-                field['metadata']['is_start_form'] = True
-                tallyfy_captures.append(field)
-            except Exception as e:
-                logger.warning(f"Failed to transform start form field: {e}")
+            field = field_transformer.transform_field(start_field)
+            # Mark as start form field
+            field['metadata'] = field.get('metadata', {})
+            field['metadata']['is_start_form'] = True
+            tallyfy_captures.append(field)
 
         return tallyfy_captures
     

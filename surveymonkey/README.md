@@ -146,6 +146,10 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 Tallyfy needs a first and a last name for an invitation, and SurveyMonkey gives only a username. Somebody whose username is a single word can't be invited this way. The report lists this person with the reason.
 
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are a text between two questions, and the title of a page that doesn't become a step. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+
 ## AI-Powered Features
 
 This migrator uses AI as a critical component for intelligent survey transformation:

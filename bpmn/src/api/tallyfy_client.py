@@ -24,7 +24,7 @@ sys.path.insert(
 )
 from shared.capture_shapes import normalize_capture, normalize_captures
 from shared.tallyfy_queries import all_rows, member_by_email
-from shared.templates import post_template
+from shared.templates import post_template_with_steps, step_body
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +75,9 @@ class TallyfyClient:
         self.access_token = None
         self.token_expires_at = None
         
+        # The templates that Tallyfy has without all of their steps, for the report.
+        self.incomplete_templates: List[Dict[str, str]] = []
+
         # Rate limiting
         self.last_request_time = 0
         self.min_request_interval = 0.6  # 100 requests per minute
@@ -286,7 +289,9 @@ class TallyfyClient:
         if 'is_template' not in checklist_data:
             checklist_data['is_template'] = True
         
-        result = post_template(self._query, checklist_data)
+        template = {'prerun': self.build_prerun_fields(checklist_data.get('field') or []), **checklist_data}
+        result = post_template_with_steps(
+            self._query, template, checklist_data.get('steps') or [], self.incomplete_templates)
         
         self.stats['data_imported'].setdefault('checklists', 0)
         self.stats['data_imported']['checklists'] += 1
@@ -314,19 +319,9 @@ class TallyfyClient:
         Returns:
             Created step object
         """
-        if 'id' not in step_data:
-            step_data['id'] = self._generate_hash_id('stp')
-        
-        step_data['checklist_id'] = checklist_id
-        
-        # Set defaults
-        if 'task_type' not in step_data:
-            step_data['task_type'] = 'normal'
-        if 'position' not in step_data:
-            step_data['position'] = 0
-        
-        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/checklists/{checklist_id}/steps', json=step_data)['data']
-        
+        body = {**step_body(step_data), 'checklist_id': checklist_id}
+        result = self._make_request('POST', f'/api/organizations/{self.organization_id}/checklists/{checklist_id}/steps', json=body)['data']
+
         self.stats['data_imported'].setdefault('steps', 0)
         self.stats['data_imported']['steps'] += 1
         

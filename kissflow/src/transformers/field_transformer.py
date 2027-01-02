@@ -132,7 +132,7 @@ class FieldTransformer:
             )
         
         # Handle short_text field properties
-        if field_type in ["text", 'currency', 'rating', 'slider']:
+        if field_type in ["text", 'number', 'currency', 'rating', 'slider']:
             if kissflow_field.get('Min') is not None:
                 tallyfy_field['min'] = kissflow_field['Min']
             if kissflow_field.get('Max') is not None:
@@ -221,7 +221,7 @@ class FieldTransformer:
                 return None
         
         # Type-specific transformations
-        if field_type in ["text", 'currency', 'rating', 'slider']:
+        if field_type in ['number', 'currency', 'rating', 'slider']:
             try:
                 return float(default_value)
             except (TypeError, ValueError):

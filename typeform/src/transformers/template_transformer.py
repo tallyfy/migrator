@@ -25,7 +25,8 @@ class TemplateTransformer:
         # Extract form metadata
         form_id = form.get('id', '')
         title = form.get('title', 'Untitled Form')
-        fields = form.get('fields', [])
+        fields = self._with_grouped_questions(form.get('fields', []))
+        form = {**form, 'fields': fields}
         
         # Assess form complexity
         complexity = self._assess_complexity(form)
@@ -33,12 +34,36 @@ class TemplateTransformer:
         logger.info(f"Transforming Typeform '{title}' with {len(fields)} fields, complexity: {complexity}")
         
         if complexity == 'simple':
-            return self._create_simple_blueprint(form)
+            blueprint = self._create_simple_blueprint(form)
         elif complexity == 'medium':
-            return self._create_sectioned_blueprint(form)
+            blueprint = self._create_sectioned_blueprint(form)
         else:
-            return self._create_complex_blueprint(form)
+            blueprint = self._create_complex_blueprint(form)
+        
+        # Tallyfy has no place for these, so the report names them
+        steps = [step['name'] for step in blueprint['steps']]
+        screens = form.get('thankyou_screens', [])[complexity == 'simple':]
+        blueprint.update({
+            'texts_between_questions': [
+                [field.get('title'), field.get('properties', {}).get('description')] for field in fields
+                if field.get('type') == 'statement' or field.get('type') == 'group' and field.get('title') not in steps],
+            'logic': form.get('logic'),
+            'variables': form.get('variables'),
+            # Each form has a last screen of Typeform itself
+            'screens': [[screen.get('title'), screen.get('properties', {}).get('description')]
+                        for screen in form.get('welcome_screens', [])[1:] + screens if screen.get('ref') != 'default_tys']
+        })
+        return blueprint
     
+    def _with_grouped_questions(self, fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """The questions of a group come right after it. Typeform keeps them inside the group."""
+        in_one_row = []
+        for field in fields:
+            in_one_row.append(field)
+            if field.get('type') == 'group':
+                in_one_row += self._with_grouped_questions(field.get('properties', {}).get('fields', []))
+        return in_one_row
+
     def _assess_complexity(self, form: Dict[str, Any]) -> str:
         """Assess form complexity for transformation strategy"""
         fields = form.get('fields', [])

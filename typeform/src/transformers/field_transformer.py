@@ -106,7 +106,7 @@ class FieldTransformer:
                 left_label = labels.get('left')
                 right_label = labels.get('right')
                 if left_label or right_label:
-                    tallyfy_field['help_text'] = f"{left_label} ← → {right_label}"
+                    tallyfy_field['guidance'] = f"{left_label} ← → {right_label}"
         
         # Handle matrix
         if field_type == 'matrix':
@@ -114,24 +114,20 @@ class FieldTransformer:
             rows = field.get('properties', {}).get('rows', [])
             columns = field.get('properties', {}).get('columns', [])
             
-            tallyfy_field['table_config'] = {
-                'rows': [r.get('label', '') for r in rows],
-                'columns': [c.get('label', '') for c in columns]
-            }
+            tallyfy_field['rows'] = [r.get('label', '') for r in rows]
+            tallyfy_field['columns'] = [c.get('label', '') for c in columns]
         
         # Handle ranking
         if field_type == 'ranking':
             choices = field.get('properties', {}).get('choices', [])
             tallyfy_field['options'] = self._transform_choices(choices)
-            tallyfy_field['help_text'] = 'Rank items in order of preference'
+            tallyfy_field['guidance'] = 'Rank items in order of preference'
         
         # Add validation rules
         tallyfy_field['validation'] = self._get_validation(field_type, field)
         
-        # Add logic jump info if present
-        if field.get('logic'):
-            tallyfy_field['metadata']['has_logic'] = True
-            tallyfy_field['metadata']['logic_count'] = len(field['logic'])
+        # Tallyfy has no place for a logic jump, so the report names it
+        tallyfy_field['logic'] = field.get('logic')
         
         return tallyfy_field
     
@@ -145,9 +141,9 @@ class FieldTransformer:
                 'label': choice.get('label', '')
             }
             
-            # Note if choice has image
+            # An option in Tallyfy has a text and no image
             if choice.get('attachment'):
-                option['metadata'] = {'has_image': True}
+                option['description'] = f"Image: {choice['attachment'].get('href', '')}"
             
             options.append(option)
         

@@ -42,6 +42,7 @@ from shared.form_field_values import (
 from shared.kickoff_fields import KickoffFieldCache
 from shared.missing_members import add_invite_switch, dry_run_is_set
 from shared.prerun_encoder import build_prerun_payload, resolve_capture
+from shared.templates import left_out
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +159,7 @@ class MigrationOrchestrator:
             invite_missing_members: Invite the people who are not in Tallyfy yet
         """
         self.missing_members = self.tallyfy_client.missing_members(invite_missing_members, dry_run)
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
 
         logger.info("=" * 80)
         logger.info(f"Starting Process Street to Tallyfy Migration")
@@ -422,6 +424,9 @@ class MigrationOrchestrator:
                     for capture in template_captures:
                         self._store_field_label(capture)
 
+                # Now, because the next lines take the fields out of the steps.
+                not_sent = left_out(tallyfy_checklist, steps, template_captures)
+
                 # Create checklist in Tallyfy
                 created_checklist = self.tallyfy_client.create_checklist(tallyfy_checklist)
                 checklist_id = created_checklist['id']
@@ -450,6 +455,7 @@ class MigrationOrchestrator:
                                 )
 
                 successful += 1
+                self.left_out += not_sent
                 logger.debug(f"Created template: {tallyfy_checklist.get('title', 'Untitled')}")
                 
             except Exception as e:
@@ -907,6 +913,7 @@ class MigrationOrchestrator:
             'dry_run': dry_run,
             'results': results,
             **self.missing_members.report(),
+            'left_out': self.left_out,
             'statistics': {
                 'ps_api_calls': self.ps_client.get_statistics(),
                 'tallyfy_api_calls': self.tallyfy_client.get_import_statistics(),

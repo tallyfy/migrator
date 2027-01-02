@@ -24,6 +24,7 @@ from src.utils.validator import Validator
 from src.utils.checkpoint_manager import CheckpointManager
 from src.utils.error_handler import ErrorHandler
 from shared.missing_members import add_invite_switch, dry_run_is_set
+from shared.templates import left_out
 
 # Configure logging
 logging.basicConfig(
@@ -62,6 +63,7 @@ class KissflowMigrator:
             api_token=config['tallyfy']['api_token'],
             organization_id=config['tallyfy']['organization_id']
         )
+        self.left_out = []  # What Tallyfy does not get of each template, for the report.
         self.missing_members = self.tallyfy_client.missing_members(
             config.get('invite_missing_members', False), self.dry_run
         )
@@ -379,6 +381,7 @@ class KissflowMigrator:
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     # Store mapping
                     self.id_mapper.add_mapping('dataset', dataset['Id'], created_blueprint['id'])
@@ -438,6 +441,7 @@ class KissflowMigrator:
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     template_mapping[f"process:{process['Id']}"] = created['id']
                     self.id_mapper.add_mapping('process', process['Id'], created['id'])
@@ -469,6 +473,7 @@ class KissflowMigrator:
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     template_mapping[f"board:{board['Id']}"] = created['id']
                     self.id_mapper.add_mapping('board', board['Id'], created['id'])
@@ -507,6 +512,7 @@ class KissflowMigrator:
                         steps=blueprint['steps'],
                         prerun=kickoff_fields or None,
                     )
+                    self.left_out += left_out(blueprint, blueprint['steps'], kickoff_fields)
                     
                     template_mapping[f"app:{app['Id']}"] = created['id']
                     self.id_mapper.add_mapping('app', app['Id'], created['id'])
@@ -733,6 +739,10 @@ class KissflowMigrator:
             f.write("\n\nINCOMPLETE TEMPLATES\n")
             f.write("-" * 40 + "\n")
             f.write(json.dumps({'incomplete_templates': self.tallyfy_client.incomplete_templates}, indent=2))
+
+            f.write("\n\nLEFT OUT OF THE TEMPLATES\n")
+            f.write("-" * 40 + "\n")
+            f.write(json.dumps({'left_out': self.left_out}, indent=2))
 
             if self.stats['errors']:
                 f.write("\n\nERRORS ENCOUNTERED\n")

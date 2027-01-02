@@ -24,6 +24,7 @@ TESTS = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(TESTS))
 sys.path[:0] = [TESTS, REPO_ROOT]
 from run_migrator import ORG, SOURCES
+from test_create_template import refused_fields, refused_step, refused_template
 from shared.missing_members import MissingMembers
 
 MIGRATORS = sorted(SOURCES)
@@ -50,24 +51,34 @@ class Tallyfy(BaseHTTPRequestHandler):
             f'{INSIDE}/checklists': self._create_template,
             f'{INSIDE}/runs': lambda body: self.server.refusal or (201, {'data': {'id': 'r1'}}),
             f'{INSIDE}/checklists/c1/steps': self._create_step,
+            f'{INSIDE}/checklists/c1/steps/s1/captures': self._create_field,
             f'{INSIDE}/checklists/query': self._nothing,
             f'{INSIDE}/runs/query': self._nothing,
         }
-        self._answer(*actions.get(self.path, lambda body: (404, {}))(body))
+        status, answer = actions.get(self.path, lambda body: (404, {}))(body)
+        if status < 300:
+            self.server.taken.append((self.path, body))
+        self._answer(status, answer)
 
     def _create_template(self, body):
-        missing = [name for name in ('title', 'type') if not body.get(name)]
-        if missing or self.server.refuses_templates:
-            return 422, {'message': 'The given data was invalid.', 'errors': {
-                name: [f'The {name} field is required.'] for name in missing}}
+        errors = refused_template(body)
+        if errors or self.server.refuses_templates:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
         fields = [{**field, 'id': f'f{number}'} for number, field in enumerate(body.get('prerun', []))]
         self.server.template = {'id': 'c1', 'title': body['title'], 'prerun': fields}
         return 201, {'data': self.server.template}
 
     def _create_step(self, body):
-        if self.server.refuses_steps:
-            return 422, {'message': 'The given data was invalid.', 'errors': {'title': ['The title is not allowed.']}}
+        errors = {'title': ['The title is not allowed.']} if self.server.refuses_steps else refused_step(body, 'c1')
+        if errors:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
         return 201, {'data': {'id': 's1'}}
+
+    def _create_field(self, body):
+        errors = refused_fields('capture', [body])
+        if errors:
+            return 422, {'message': 'The given data was invalid.', 'errors': errors}
+        return 201, {'data': {'id': 'f1'}}
 
     def _nothing(self, body):
         return 200, {'data': [], 'meta': {'hasMore': False, 'count': 0}}
@@ -113,7 +124,7 @@ class Tallyfy(BaseHTTPRequestHandler):
 def tallyfy():
     server = HTTPServer(('127.0.0.1', 0), Tallyfy)
     server.members = [{'id': '41', 'email': 'ada@example.com'}]
-    server.requests, server.refusal, server.template = [], None, None
+    server.requests, server.taken, server.refusal, server.template = [], [], None, None
     server.refuses_templates = server.refuses_steps = False
     server.url = f'http://127.0.0.1:{server.server_port}'
     thread = threading.Thread(target=server.serve_forever, args=(0.01,))

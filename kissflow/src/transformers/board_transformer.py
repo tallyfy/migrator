@@ -174,10 +174,10 @@ Each Kanban column has been converted to 3 sequential steps:
                 "assignees_form": self._get_column_assignee(column),
                 'duration': self._calculate_column_duration(column),
                 'form_fields': self._get_column_fields(column),
+                'rules': column.get('Rules'),
                 'metadata': {
                     'column_id': column_id,
-                    'column_phase': 'work',
-                    'column_rules': column.get('Rules', [])
+                    'column_phase': 'work'
                 }
             }
             

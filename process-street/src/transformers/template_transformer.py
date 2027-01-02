@@ -456,11 +456,7 @@ class TemplateTransformer(BaseTransformer):
         tallyfy_captures = []
         
         for field in ps_fields:
-            try:
-                transformed = form_transformer.transform(field)
-                tallyfy_captures.append(transformed)
-            except Exception as e:
-                logger.warning(f"Failed to transform form field: {e}")
+            tallyfy_captures.append(form_transformer.transform(field))
         
         return tallyfy_captures
     

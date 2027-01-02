@@ -946,6 +946,7 @@ class TestPipefyPipePhaseShape:
         )
         orchestrator.progress = MagicMock()
         orchestrator.progress.track.side_effect = lambda items, **_kw: items
+        orchestrator.left_out = []  # run() sets it
         orchestrator.config = {'migration': {'options': {'continue_on_error': False}}}
         return orchestrator
 

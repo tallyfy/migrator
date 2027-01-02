@@ -18,9 +18,7 @@ Transform your Typeform conversational forms with their sophisticated logic jump
 ### Key Benefits
 - ✅ AI-powered form complexity analysis and intelligent splitting
 - ✅ Automatic conversion of large forms (>20 fields) into multi-step workflows
-- ✅ Logic jump transformation to Tallyfy conditional rules
 - ✅ Complete field type mapping with validation preservation
-- ✅ Variable and calculation handling
 - ✅ Response data migration with full fidelity
 - ✅ Hidden field and URL parameter support
 - ✅ Checkpoint/resume for large form libraries
@@ -28,8 +26,7 @@ Transform your Typeform conversational forms with their sophisticated logic jump
 ### What Gets Migrated
 - **Forms** → Tallyfy Blueprints (single form or multi-step workflow)
 - **Questions** → Tallyfy field with appropriate field types
-- **Logic Jumps** → Conditional Rules and Branching
-- **Variables** → Process Variables or Calculated Fields
+- **Logic Jumps** and **Variables** → A list in the report, to add by hand
 - **Hidden Fields** → Hidden field or Metadata
 - **Responses** → Process Instances with Data
 - **File Uploads** → Attachments or External Links
@@ -150,6 +147,10 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ```bash
 python3 src/main.py --invite-missing-members
 ```
+
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the logic jumps, the text of a statement and the rows of a matrix. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
 ## 🤖 AI-Powered Features
 

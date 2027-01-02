@@ -144,6 +144,10 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 ./migrate.sh --invite-missing-members
 ```
 
+### Parts that don't reach Tallyfy
+
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the assignee, the due date and the tags of a task, and the number of its subtasks. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+
 ### A template without all of its steps
 
 The migration creates a template and then its steps, one by one. When a step fails, the others are still sent, and the template stays in Tallyfy without that step. The migration doesn't count such a template as migrated and starts no process from it. The report names the template, the step and the reason under `incomplete_templates`. A template for which Asana gave no steps at all is there too. A dry run creates nothing, so it can't tell you about either.

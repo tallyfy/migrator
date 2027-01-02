@@ -2,12 +2,13 @@
 Every client creates a template that Tallyfy takes, and reads its id.
 
 The API here is a local server. As Tallyfy does, it refuses a template without a type or
-a title, a step without a title, and a field with an id that it doesn't know. It answers
+a title, a step without a title, and a form field that it doesn't take. It answers
 with what it made inside ``data``, and it makes no steps from the body of a template.
 """
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -27,7 +28,73 @@ TYPES = ['procedure', 'form', 'document']
 STEP_TYPES = ['task', 'approval', 'expiring', 'email', 'expiring_email']
 LONGEST_TITLE = 250
 LONGEST_STEP_TITLE = 600
+FIELD_TYPES = ['text', 'textarea', 'radio', 'dropdown', 'multiselect', 'date', 'email', 'file', 'table', 'assignees_form']
+RULES = ['numeric', 'integer', 'string', 'email', 'phone', 'alpha', 'alpha_num', 'alpha_dash', 'url']
+# What the migrators send. Tallyfy reads a few keys more, such as the id of a field that it
+# has, and ignores each key that it doesn't know. The server here refuses both, so that
+# nothing is lost because a client has another name for it.
+TEMPLATE_KEYS = {'type', 'title', 'summary', 'icon', 'is_public', 'prerun'}
+STEP_KEYS = {'checklist_id', 'title', 'summary', 'step_type', 'captures'}
+FIELD_KEYS = {'label', 'field_type', 'required', 'guidance', 'position', 'options', 'columns', 'field_validation', 'prefix', 'suffix'}
 FIELD = {'id': 'cap0123456789abcdef0123456789abc', 'label': 'Your address', 'type': 'email'}
+GOOD_FIELD = {'label': 'Your address', 'field_type': 'email', 'required': False}
+
+
+def refused_fields(name, fields):
+    """What Tallyfy says about the form fields that it doesn't take."""
+    errors = {}
+    for number, field in enumerate(fields):
+        options, columns, rules = [field.get(key) or [] for key in ('options', 'columns', 'field_validation')]
+        kind = field.get('field_type')
+        good = {
+            'label': isinstance(field.get('label'), str) and bool(field['label']),
+            'field_type': kind in FIELD_TYPES,
+            'required': isinstance(field.get('required'), bool),
+            'guidance': isinstance(field.get('guidance') or '', str),
+            'position': isinstance(field.get('position', 1), int),
+            'options': len(options) >= {'radio': 2, 'dropdown': 1, 'multiselect': 1}.get(kind, 0),
+            'options.0.id': all(isinstance(option.get('id'), int) for option in options),
+            'options.0.text': all(isinstance(option.get('text'), str) and option['text'] for option in options),
+            'options.0.description': all(isinstance(option.get('description') or '', str) for option in options),
+            'columns': bool(columns) or kind != 'table',
+            'columns.0.id': all(isinstance(column.get('id'), int) for column in columns),
+            'columns.0.label': all(isinstance(column.get('label'), str) and column['label'] for column in columns),
+            'field_validation': isinstance(rules, list),
+            'field_validation.0': not isinstance(rules, list) or all(
+                rule in RULES or re.fullmatch(r'(max|min):[0-9]+', rule) for rule in rules),
+            'prefix': len(field.get('prefix') or '') <= 15,
+            'suffix': len(field.get('suffix') or '') <= 15,
+            **dict.fromkeys(field.keys() - FIELD_KEYS, False),
+        }
+        errors.update({f'{name}.{number}.{key}': ['This is not valid.'] for key, is_good in good.items() if not is_good})
+    return errors
+
+
+def refused_template(body):
+    """What Tallyfy says about a template that it doesn't take."""
+    title = body.get('title')
+    good = {
+        'type': body.get('type') in TYPES,
+        'title': isinstance(title, str) and 0 < len(title.strip()) and len(title) <= LONGEST_TITLE,
+        'summary': isinstance(body.get('summary') or '', str),
+        **dict.fromkeys(body.keys() - TEMPLATE_KEYS, False),
+    }
+    return {**{key: ['This is not valid.'] for key, is_good in good.items() if not is_good},
+            **refused_fields('prerun', body.get('prerun') or [])}
+
+
+def refused_step(body, template):
+    """What Tallyfy says about a step that it doesn't take."""
+    title = body.get('title')
+    good = {
+        'checklist_id': body.get('checklist_id') == template,
+        'title': isinstance(title, str) and 0 < len(title.strip()) and len(title) <= LONGEST_STEP_TITLE,
+        'summary': isinstance(body.get('summary') or '', str),
+        'step_type': body.get('step_type', 'task') in STEP_TYPES,
+        **dict.fromkeys(body.keys() - STEP_KEYS, False),
+    }
+    return {**{key: ['This is not valid.'] for key, is_good in good.items() if not is_good},
+            **refused_fields('captures', body.get('captures') or [])}
 
 
 class Tallyfy(BaseHTTPRequestHandler):
@@ -48,33 +115,19 @@ class Tallyfy(BaseHTTPRequestHandler):
             return self._answer(201, {'data': {'id': 'r1'}})
         if self.path == f'{TEMPLATES}/t1/steps':
             return self._create_step(body)
-        if self.path == f'{TEMPLATES}/t1/steps/s1/captures' and 'id' not in body:
+        if self.path == f'{TEMPLATES}/t1/steps/s1/captures' and not refused_fields('capture', [body]):
             return self._answer(201, {'data': {'id': 'f1', 'label': body['label']}})
         if self.path != TEMPLATES:
             return self._answer(404, {})
-        errors = {}
-        if body.get('type') not in TYPES:
-            errors['type'] = ['The type field is required.']
-        if not (body.get('title') or '').strip() or len(body['title']) > LONGEST_TITLE:
-            errors['title'] = ['The title field is required.']
-        if any('id' in field for field in body.get('prerun', [])):
-            errors['prerun.0.id'] = ['The selected prerun.0.id is invalid.']
+        errors = refused_template(body)
         if errors:
             return self._answer(422, {'message': 'The given data was invalid.', 'errors': errors})
         self._answer(201, {'data': {'id': 't1', 'title': body['title']}})
 
     def _create_step(self, body):
-        errors = {}
-        if body.get('checklist_id') != 't1':
-            errors['checklist_id'] = ['The checklist id field is required.']
-        if not body.get('title') or len(body['title']) > LONGEST_STEP_TITLE:
-            errors['title'] = ['The title field is required.']
-        if body.get('step_type', 'task') not in STEP_TYPES:
-            errors['step_type'] = ['The selected step type is invalid.']
+        errors = refused_step(body, 't1')
         if body.get('title') in self.server.refused_steps:
             errors['title'] = ['The title has a word that is not allowed.']
-        if any('id' in field for field in body.get('captures', [])):
-            errors['captures.0.id'] = ['The selected captures.0.id is invalid.']
         if errors:
             return self._answer(422, {'message': 'The given data was invalid.', 'errors': errors})
         self._answer(201, {'data': {'id': 's1', 'title': body['title']}})
@@ -121,7 +174,7 @@ def create(vendor, tallyfy, title, fields=(), steps=({'name': 'Read it'},)):
     client = build_client(vendor, tallyfy)
     if vendor in OAUTH_VENDORS:
         prerun = client.build_prerun_fields(list(fields))
-        return client.create_checklist({'title': title, 'description': 'For new people', 'prerun': prerun})
+        return client.create_checklist({'title': title, 'description': 'For new people', 'prerun': prerun, 'steps': list(steps)})
     create_template = client.create_blueprint if vendor in TOKEN_VENDORS else client.create_checklist
     return create_template(title, 'For new people', prerun=list(fields), steps=list(steps))
 
@@ -151,12 +204,31 @@ class TestCreateTemplate:
         assert waits == [30]
 
 
-@pytest.mark.parametrize('vendor', TOKEN_VENDORS + REPORT_VENDORS)
+@pytest.mark.parametrize('vendor', ['bpmn', *TOKEN_VENDORS, *REPORT_VENDORS])
 def test_the_steps_go_to_the_new_template(vendor, tallyfy):
     create(vendor, tallyfy, 'Onboarding', steps=[{'name': 'Read it'}, {'name': 'Sign it'}])
     assert 'steps' not in tallyfy.requests[0][1]
     steps = [(path, step['title']) for path, step in tallyfy.requests[1:]]
     assert steps == [(f'{TEMPLATES}/t1/steps', 'Read it'), (f'{TEMPLATES}/t1/steps', 'Sign it')]
+
+
+@pytest.mark.parametrize('key', ['fields', 'form_fields'])
+@pytest.mark.parametrize('vendor', ['rocketlane', 'surveymonkey', 'typeform'])
+def test_the_questions_go_with_their_step(vendor, key, tallyfy):
+    create(vendor, tallyfy, 'Contact', steps=[{'name': 'Page 1', key: [
+        {'type': 'email', 'label': 'Your address', 'required': True, 'help_text': 'At work', 'validation': 'email|required'},
+        {'type': 'text', 'label': 'City', 'required': True, 'validation': 'max:255|required'},
+        {'type': 'number', 'label': 'Age'},
+        {'type': 'date', 'label': 'Born', 'validation': 'date'},
+        {'type': 'radio', 'label': 'Ready', 'options': [{'value': 'yes', 'label': 'Yes'}, {'value': 'no', 'label': 'No'}]},
+    ]}, {'name': 'Read it'}])
+    page, other = [step for _, step in tallyfy.requests[1:]]
+    assert [(field['label'], field['field_type'], field['required'], field.get('field_validation')) for field in page['captures']] == [
+        ('Your address', 'email', True, ['email']), ('City', 'text', True, ['max:255']), ('Age', 'text', False, ['numeric']),
+        ('Born', 'date', False, None), ('Ready', 'radio', False, None)]
+    assert page['captures'][0]['guidance'] == 'At work'
+    assert page['captures'][4]['options'] == [{'id': 1, 'text': 'Yes'}, {'id': 2, 'text': 'No'}]
+    assert other['captures'] == []
 
 
 @pytest.mark.parametrize('vendor', TOKEN_VENDORS)
@@ -259,9 +331,10 @@ def test_the_id_of_a_process_is_read(vendor, tallyfy):
 
 
 @pytest.mark.parametrize('body, refused', [
-    ({'title': 'Onboarding'}, ['type']), ({'type': 'procedure'}, ['title']), ({'name': 'Onboarding'}, ['type', 'title']),
+    ({'title': 'Onboarding'}, ['type']), ({'type': 'procedure'}, ['title']), ({'name': 'Onboarding'}, ['type', 'title', 'name']),
     ({'title': 'Onboarding', 'type': 'task'}, ['type']), ({'title': 'x' * 251, 'type': 'procedure'}, ['title']),
-    ({'title': 'Onboarding', 'type': 'procedure', 'prerun': [FIELD]}, ['prerun.0.id']),
+    ({'title': 'Onboarding', 'type': 'procedure', 'description': 'For new people'}, ['description']),
+    ({'title': 'Onboarding', 'type': 'procedure', 'prerun': [{**GOOD_FIELD, 'id': 'f1'}]}, ['prerun.0.id']),
 ])
 def test_the_server_refuses_what_tallyfy_refuses(body, refused, tallyfy):
     answer = requests.post(tallyfy.url + TEMPLATES, json=body, timeout=10)
@@ -271,7 +344,19 @@ def test_the_server_refuses_what_tallyfy_refuses(body, refused, tallyfy):
 @pytest.mark.parametrize('body, refused', [
     ({'title': 'Read it'}, ['checklist_id']), ({'checklist_id': 't1', 'title': ''}, ['title']),
     ({'checklist_id': 't1', 'title': 'x' * 601}, ['title']), ({'checklist_id': 't1', 'title': 'Read it', 'step_type': 'text'}, ['step_type']),
-    ({'checklist_id': 't1', 'title': 'Read it', 'captures': [FIELD]}, ['captures.0.id']),
+    ({'checklist_id': 't1', 'title': 'Read it', 'position': 1}, ['position']),
+    *[({'checklist_id': 't1', 'title': 'Read it', 'captures': [GOOD_FIELD, {**GOOD_FIELD, **wrong}]}, [f'captures.1.{key}'])
+      for key, wrong in {
+          'id': {'id': 'f1'}, 'label': {'label': ''}, 'field_type': {'field_type': 'number'}, 'required': {'required': None},
+          'guidance': {'guidance': ['At work']}, 'position': {'position': 'first'}, 'help_text': {'help_text': 'At work'},
+          'options': {'field_type': 'radio', 'options': [{'id': 1, 'text': 'Yes'}]},
+          'options.0.id': {'field_type': 'dropdown', 'options': [{'id': 'yes', 'text': 'Yes'}]},
+          'options.0.text': {'field_type': 'dropdown', 'options': [{'id': 1, 'text': ''}]},
+          'options.0.description': {'field_type': 'dropdown', 'options': [{'id': 1, 'text': 'Yes', 'description': ['At work']}]},
+          'columns': {'field_type': 'table'}, 'columns.0.id': {'field_type': 'table', 'columns': [{'id': 'a', 'label': 'Item'}]},
+          'columns.0.label': {'field_type': 'table', 'columns': [{'id': 1}]}, 'prefix': {'prefix': 'x' * 16}, 'suffix': {'suffix': 'x' * 16},
+          'field_validation': {'field_validation': 'email'}, 'field_validation.0': {'field_validation': ['required']},
+      }.items()],
 ])
 def test_the_server_refuses_a_step_that_tallyfy_refuses(body, refused, tallyfy):
     answer = requests.post(f'{tallyfy.url}{TEMPLATES}/t1/steps', json=body, timeout=10)

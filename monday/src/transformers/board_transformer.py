@@ -6,6 +6,9 @@ from .field_transformer import FieldTransformer
 
 logger = logging.getLogger(__name__)
 
+# Columns that Monday fills in by itself
+SYSTEM_COLUMNS = ['name', 'creation_log', 'last_updated', 'auto_number', 'item_id']
+
 
 class BoardTransformer:
     """Transform Monday.com boards to Tallyfy blueprints.
@@ -56,6 +59,13 @@ class BoardTransformer:
                 'updated_at': board.get('updated_at')
             }
         }
+        
+        # A Kanban or timeline view doesn't show each column in a step
+        asked = {field.get('alias') for step in [{'form_fields': blueprint['kick_off_form']}, *blueprint['steps']]
+                 for field in step.get('form_fields', [])}
+        blueprint['columns_not_asked'] = [
+            self.field_transformer.transform_column(column) for column in board.get('columns', [])
+            if column.get('type') not in SYSTEM_COLUMNS and f"monday_{column.get('id', '')}" not in asked]
         
         # Add workflow rules based on automations (if available)
         if board.get('automations'):
@@ -460,7 +470,7 @@ This board used Table view in Monday.com. In Tallyfy:
             column_type = column.get('type', '')
             
             # Skip system columns
-            if column_type in ['name', 'creation_log', 'last_updated', 'auto_number', 'item_id']:
+            if column_type in SYSTEM_COLUMNS:
                 continue
             
             # Transform column to field
