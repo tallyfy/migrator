@@ -52,6 +52,13 @@ LONG_FORM = {'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [
     {'id': f'q{number}', 'ref': f'q{number}', 'type': kind, 'title': f'{kind} {number}', 'validations': {'required': True}}
     for number, kind in enumerate(['email', 'number', 'website', 'phone_number', 'date', 'long_text', *['short_text'] * 10])
 ]}}
+# The templates of pipefy and process-street, and a card of pipefy.
+PIPE = {'id': 'p1', 'name': 'Sales', 'phases': [{'id': 'h1', 'name': 'Open'}]}
+WORKFLOW = {'id': 'w1', 'name': 'Sales'}
+SOURCES = {
+    'pipefy': ('pipes', {'list_pipes': [PIPE], 'get_pipe': PIPE, 'list_cards': [{'id': 'k1', 'title': 'A deal'}]}),
+    'process-street': ('templates', {'list_workflows': [WORKFLOW], 'get_workflow': {**WORKFLOW, 'tasks': [{'id': 't1', 'name': 'Open'}]}}),
+}
 # The steps with the questions of each one, and the rules for the answers.
 QUESTIONS = {
     'surveymonkey': (LONG_SURVEY, 'surveys_migrated', [
@@ -135,6 +142,16 @@ def test_a_template_without_steps_is_incomplete(vendor, tallyfy, tmp_path):
     assert posted(tallyfy, f'{INSIDE}/runs') == []
 
 
+@pytest.mark.parametrize('refuses, errors', [(False, []), (True, ['Sales: The title is not allowed.'])], ids=['complete', 'incomplete'])
+@pytest.mark.parametrize('vendor', sorted(SOURCES))
+def test_a_template_that_lacks_a_step_is_an_error(vendor, refuses, errors, tallyfy, tmp_path):
+    phase, source = SOURCES[vendor]
+    tallyfy.refuses_steps = refuses
+    start(vendor, tallyfy, tmp_path, SOURCE=json.dumps(source))
+    assert newest_report(tmp_path)['results'][phase] == {
+        'total': 1, 'successful': 1 - len(errors), 'failed': len(errors), 'errors': errors}
+
+
 @pytest.mark.parametrize('refuses, started', [(False, 1), (True, 0)], ids=['complete', 'incomplete'])
 class TestProcessOfATemplate:
 
@@ -144,6 +161,11 @@ class TestProcessOfATemplate:
         assert len(posted(tallyfy, f'{INSIDE}/runs')) == started
         counted = re.search(r'\nINSTANCES:\n.*\n  Migrated: (\d)', newest_text(tmp_path))
         assert int(counted.group(1)) == started
+
+    def test_pipefy_starts_it_only_from_a_complete_one(self, refuses, started, tallyfy, tmp_path):
+        tallyfy.refuses_steps = refuses
+        start('pipefy', tallyfy, tmp_path, SOURCE=json.dumps(SOURCES['pipefy'][1]))
+        assert [process['checklist_id'] for process in posted(tallyfy, f'{INSIDE}/runs')] == ['c1'] * started
 
     def test_monday_skips_the_items_of_an_incomplete_one(self, refuses, started, tallyfy, tmp_path):
         tallyfy.refuses_steps = refuses

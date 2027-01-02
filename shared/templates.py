@@ -52,7 +52,10 @@ PAIR = re.compile(r'("[^"]*"\s*:\s*|[\w-]+=)("(?:[^"\\]|\\.)*"|[^\s&"{\[]+)')
 NOT_SHOWN = 'It is not shown here, because it can hold a password.'
 REST_NOT_SHOWN = ' (The rest is not shown here, because it can hold a password.)'
 # What a transformer writes when the source says nothing about it.
-UNSAID = ('process_owner', 'assigned_member', 'always_visible', 'active')
+UNSAID = (
+    ('assigned_to', 'process_owner'), ('assignees_form', 'process_owner'), ('assignees_form', 'assigned_member'),
+    ('status', 'active'),
+)
 # Everybody can do this in Tallyfy, so it is only worth a word when the source forbids it.
 ALWAYS_ON = frozenset({
     'allow_comments', 'allow_attachments', 'auto_save', 'save_draft', 'validation_on_submit', 'is_editable',
@@ -211,7 +214,7 @@ def _content(value: Any, inside: bool = False, by_label: bool = False) -> Any:
     if isinstance(value, (list, tuple)):
         return [part for part in (_content(part, True) for part in value) if part not in (None, '', [], {})]
     if isinstance(value, str):
-        return None if value in UNSAID else _without_password(value)
+        return _without_password(value)
     return value
 
 
@@ -225,6 +228,8 @@ def _without_password(text: str) -> str:
 
 
 def _says_something(key: str, part: Any, inside: bool) -> bool:
+    if (key, part) in UNSAID and not inside:
+        return False
     if isinstance(part, bool):
         return str(key).lower() in SWITCHES or part != (key in ALWAYS_ON)
     if part == 0:

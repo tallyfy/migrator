@@ -447,11 +447,14 @@ class TypeformMigrator:
                     self.stats['errors'].append(f"Response migration: {e}")
                     continue
 
+                # Each answer names its question only by its id, also inside a group or a matrix
+                questions = {'fields': self.template_transformer.with_grouped_questions(form.get('fields', []))}
+
                 # Create a process for each response
                 for idx, response in enumerate(response_items):
                     response_id = response.get('response_id', f"response_{idx}")
                     try:
-                        process = self.instance_transformer.transform(response, blueprint_id, form, kickoff_fields)
+                        process = self.instance_transformer.transform(response, blueprint_id, questions, kickoff_fields)
                         created = self.tallyfy.create_run(
                             checklist_id=process['checklist_id'],
                             name=process['name'],

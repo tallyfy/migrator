@@ -316,16 +316,16 @@ def test_only_what_somebody_misses_is_named(caplog):
         'id': 'f1', 'label': 'Size', 'type': 'select', 'default_value': 0, 'validation': 'numeric|min:0.5|required', 'is_hidden': False,
         'is_editable': False, 'config': {'auto_save': True}, 'options': ['Small', {'id': 7, 'label': 'Large', 'color': 'red', 'order': 2}]}
     steps = [
-        {'name': 'Read it', 'type': 'form', 'order': 1, 'assignee': 'process_owner', 'tags': [],
+        {'name': 'Read it', 'type': 'form', 'order': 1, 'assigned_to': 'process_owner', 'assignees_form': 'assigned_member', 'tags': [],
          'config': {'allow_comments': True, 'phase_metadata': {'phase_id': 7}}},
-        {'name': 'Sign it', 'type': 'decision', 'duration': 0, 'fields': [{'label': 'City', 'type': 'text'}, field]},
+        {'name': 'Sign it', 'type': 'decision', 'assignees_form': 'process_owner', 'tags': ['active'], 'duration': 0, 'fields': [{'label': 'City', 'type': 'text'}, field]},
     ]
     kickoff = [
         {'label': 'Map', 'type': 'map'}, {'label': 'Town', 'type': 'text', 'options': ['Rome'], 'columns': ['Item']},
         {'label': 'Car', 'type': 'select'}, {'label': 'Bill', 'type': 'table'},
         {'label': 'Parts', 'type': 'table', 'columns': ['Name', {'name': 'Item', 'type': 'text', 'width': 90}, {'name': 'Size', 'type': 'date', 'required': True}]}]
     rules = [
-        {'field': 'Size', 'value': 0}, {'field': 'City', 'value': False}, {'step': 'Sign it', 'status': 'completed'},
+        {'field': 'Size', 'value': 0}, {'field': 'City', 'value': False}, {'step': 'Sign it', 'status': 'active'},
         {'id': 'r1', 'order': 2, 'version': 3, 'wait': {'days': 0}, 'weekdays': [0, 1]}]
     hooks = [{'url': 'https://example.com', 'secret': 'hush', 'headers': {'Authorization': 'hush'}}, {'url': 'https://example.org', 'headers': {}}]
     template = {'name': 'Onboarding', 'version': 1, 'status': 'active', 'metadata': {'source': 'x'}, 'rules': rules, 'webhooks': hooks, 'is_public': False, 'kick_off_form': kickoff, 'steps': steps}
@@ -338,7 +338,7 @@ def test_only_what_somebody_misses_is_named(caplog):
         {'template': 'Onboarding', 'step': '', 'field': 'Car', 'parts': {'made_up_options': ['Car']}},
         {'template': 'Onboarding', 'step': '', 'field': 'Bill', 'parts': {'made_up_columns': ['Bill']}},
         {'template': 'Onboarding', 'step': '', 'field': 'Parts', 'parts': {'more_about_columns': {'Size': {'type': 'date', 'required': True}}}},
-        {'template': 'Onboarding', 'step': 'Sign it', 'field': '', 'parts': {'type': 'decision'}},
+        {'template': 'Onboarding', 'step': 'Sign it', 'field': '', 'parts': {'type': 'decision', 'tags': ['active']}},
         {'template': 'Onboarding', 'step': 'Sign it', 'field': 'Size', 'parts': {
             'default_value': 0, 'is_editable': False, 'validation': ['numeric', 'min:0.5'], 'more_about_options': {'Large': {'color': 'red'}}}},
     ]

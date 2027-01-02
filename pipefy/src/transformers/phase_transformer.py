@@ -99,10 +99,6 @@ class PhaseToStepTransformer:
                 'permissions': self._transform_permissions(pipefy_pipe.get('members', []))
             }
             
-            # Store ID mapping
-            if self.id_mapper:
-                self.id_mapper.add_mapping(pipe_id, tallyfy_id, 'multiselect')
-            
             self.transformation_stats['successful'] += 1
             logger.info(f"Transformed pipe '{pipefy_pipe.get('name')}' to checklist")
             

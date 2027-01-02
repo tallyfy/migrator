@@ -41,6 +41,7 @@ from shared.form_field_values import (
 from shared.kickoff_fields import KickoffFieldCache
 from shared.missing_members import add_invite_switch, dry_run_is_set
 from shared.prerun_encoder import build_prerun_payload, resolve_capture
+from shared.tallyfy_queries import refusal_reason
 from shared.templates import left_out
 
 logger = logging.getLogger(__name__)
@@ -404,6 +405,7 @@ class PipefyMigrationOrchestrator:
         
         successful = 0
         failed = 0
+        errors = []
         
         for pipe in self.progress.track(pipes, description="Migrating pipes"):
             try:
@@ -454,9 +456,6 @@ class PipefyMigrationOrchestrator:
                 created_checklist = self.tallyfy_client.create_checklist(checklist_data)
                 checklist_id = created_checklist['id']
 
-                # Map pipe ID
-                self.id_mapper.add_mapping(pipe['id'], checklist_id, 'multiselect')
-
                 # Create steps (transformed from phases)
                 for step in steps:
                     step_captures = step.pop('field', [])
@@ -499,12 +498,16 @@ class PipefyMigrationOrchestrator:
                                     source_field_id, str(live_id), 'field'
                                 )
 
+                # Map pipe ID. Only now, because no process may start from a template that lacks a step.
+                self.id_mapper.add_mapping(pipe['id'], checklist_id, 'multiselect')
+
                 successful += 1
                 logger.debug(f"Created checklist: {checklist_data.get('title')}")
                 
             except Exception as e:
                 logger.error(f"Failed to migrate pipe {pipe.get('name', 'unknown')}: {e}")
                 failed += 1
+                errors.append(f"{pipe.get('name', 'unknown')}: {refusal_reason(e)}")
                 if not self.config['migration']['options'].get('continue_on_error', False):
                     raise
         
@@ -513,7 +516,8 @@ class PipefyMigrationOrchestrator:
         return {
             'total': len(pipes),
             'successful': successful,
-            'failed': failed
+            'failed': failed,
+            'errors': errors
         }
     
     def _phase_cards(self, dry_run: bool, pipe_id: Optional[str] = None) -> Dict[str, Any]:

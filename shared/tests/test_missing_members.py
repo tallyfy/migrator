@@ -459,6 +459,18 @@ def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
     ]
 
 
+@pytest.mark.parametrize('second, processes, errors', [('Kitchen', 1, 0), ('Your address', 0, 1)], ids=['two titles', 'one title'])
+def test_typeform_reads_the_answers_inside_a_group_and_a_matrix(second, processes, errors, tallyfy, tmp_path):
+    group = {'id': 'g1', 'type': 'group', 'title': 'You', 'properties': {'fields': [{'id': 'q1', 'type': 'email', 'title': 'Your address'}]}}
+    matrix = {'id': 'm1', 'type': 'matrix', 'title': 'Rooms', 'properties': {'fields': [
+        {'id': 'q2', 'type': 'multiple_choice', 'title': second, 'properties': {'choices': [{'label': 'Clean'}, {'label': 'Dirty'}]}}]}}
+    answers = [{'type': 'email', 'email': 'zoe@example.com', 'field': {'id': 'q1'}}, {'type': 'choice', 'choice': {'label': 'Dirty'}, 'field': {'id': 'q2'}}]
+    start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]', SOURCE=json.dumps({
+        'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [group, matrix]}, 'get_responses': {'items': [{'response_id': 'r1', 'answers': answers}]}}))
+    assert [process['prerun'] for process in posted(tallyfy, f'{INSIDE}/runs')] == [{'f0': 'zoe@example.com', 'f1': 'Dirty'}] * processes
+    assert len(newest_report(tmp_path)['errors']) == errors
+
+
 @pytest.mark.parametrize('vendor', ['typeform', 'surveymonkey'])
 @pytest.mark.parametrize('refusal, processes, errors', [
     (None, 1, 0), ((422, {'message': 'The given data was invalid.'}), 0, 1),

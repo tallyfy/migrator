@@ -134,6 +134,8 @@ class InstanceTransformer:
                 unnamed.append(field_id or '<unknown>')
                 continue
 
+            if title in values:
+                raise ValueError(f'Two questions have the title "{title}", so nobody can tell which answer belongs to which.')
             values[title] = value
 
         if unnamed:

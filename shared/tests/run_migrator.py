@@ -271,9 +271,9 @@ def configuration(vendor, address):
             config = yaml.safe_load(file)
         config['storage']['mapping_database']['path'] = 'mappings.db'
         config['storage']['checkpoints']['directory'] = 'checkpoints'
-        # The settings of pipefy name this phase "structure", and its main.py doesn't know that one.
-        phases = config['migration']['phases']
-        config['migration']['phases'] = ['pipes' if phase == 'structure' else phase for phase in phases]
+        # The settings of pipefy give these phases names that its main.py doesn't know.
+        names = {'structure': 'pipes', 'data': 'cards'}
+        config['migration']['phases'] = [names.get(phase, phase) for phase in config['migration']['phases']]
         return ['--config', save(config)]
     return []
 

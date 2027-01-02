@@ -25,7 +25,7 @@ class TemplateTransformer:
         # Extract form metadata
         form_id = form.get('id', '')
         title = form.get('title', 'Untitled Form')
-        fields = self._with_grouped_questions(form.get('fields', []))
+        fields = self.with_grouped_questions(form.get('fields', []))
         form = {**form, 'fields': fields}
         
         # Assess form complexity
@@ -55,7 +55,7 @@ class TemplateTransformer:
         })
         return blueprint
     
-    def _with_grouped_questions(self, fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def with_grouped_questions(self, fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Typeform keeps questions inside a group and inside a matrix.
 
         Those of a group come right after it. Those of a matrix come in its place, because each
@@ -68,7 +68,7 @@ class TemplateTransformer:
                 continue
             in_one_row.append(field)
             if field.get('type') == 'group':
-                in_one_row += self._with_grouped_questions(field.get('properties', {}).get('fields', []))
+                in_one_row += self.with_grouped_questions(field.get('properties', {}).get('fields', []))
         return in_one_row
 
     def _questions_of_matrix(self, matrix: Dict[str, Any]) -> List[Dict[str, Any]]:

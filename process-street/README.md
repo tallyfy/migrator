@@ -127,6 +127,10 @@ Some parts of a template have no place in Tallyfy, or the migration doesn't send
 
 The template of a public workflow is not public. In Tallyfy, everybody on the internet can read a public template. The list names it, and you can make it public yourself.
 
+### A template without all of its steps
+
+The migration creates a template and then its steps, one by one. When a step fails, the steps after it are not sent, and the template stays in Tallyfy without them. The migration doesn't count that workflow as migrated, and no process starts from it. The report names the workflow and the reason under `errors`, in the results of the phase.
+
 ## Configuration
 
 ### Environment Variables (.env)

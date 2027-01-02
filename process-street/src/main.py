@@ -42,6 +42,7 @@ from shared.form_field_values import (
 from shared.kickoff_fields import KickoffFieldCache
 from shared.missing_members import add_invite_switch, dry_run_is_set
 from shared.prerun_encoder import build_prerun_payload, resolve_capture
+from shared.tallyfy_queries import refusal_reason
 from shared.templates import left_out
 
 logger = logging.getLogger(__name__)
@@ -400,6 +401,7 @@ class MigrationOrchestrator:
         
         successful = 0
         failed = 0
+        errors = []
         
         for ps_workflow in self.progress.track(ps_workflows, description="Migrating templates"):
             try:
@@ -460,6 +462,7 @@ class MigrationOrchestrator:
             except Exception as e:
                 logger.error(f"Failed to migrate workflow {ps_workflow.get('name', 'unknown')}: {e}")
                 failed += 1
+                errors.append(f"{ps_workflow.get('name', 'unknown')}: {refusal_reason(e)}")
                 if not self.config['migration']['options'].get('continue_on_error', False):
                     raise
         
@@ -468,7 +471,8 @@ class MigrationOrchestrator:
         return {
             'total': len(ps_workflows),
             'successful': successful,
-            'failed': failed
+            'failed': failed,
+            'errors': errors
         }
     
     def _phase_instances(self, dry_run: bool) -> Dict[str, Any]:
