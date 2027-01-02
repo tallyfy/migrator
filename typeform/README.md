@@ -152,6 +152,12 @@ python3 src/main.py --invite-missing-members
 
 Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the logic jumps and the text of a statement. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
+### Two questions with the same title
+
+An answer goes into the field that has the title of its question. When two questions of a form have the same title, nobody can tell their answers apart. This can happen with two matrices that have the same rows, or when "Please explain" comes twice. A response that answers both questions doesn't become a process. The report has an entry for it under `errors`, with the title.
+
+Give the two questions different titles in Typeform, and start the migration again. A second run creates every template and every process again, also the complete ones. Delete those of the first run in Tallyfy before you start it. Otherwise you have them twice.
+
 ## 🤖 AI-Powered Features
 
 This migrator uses AI as a critical component for intelligent form transformation:
