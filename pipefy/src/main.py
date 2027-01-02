@@ -40,7 +40,7 @@ from shared.form_field_values import (
 )
 from shared.kickoff_fields import KickoffFieldCache
 from shared.missing_members import add_invite_switch, dry_run_is_set
-from shared.prerun_encoder import build_prerun_payload, resolve_capture
+from shared.prerun_encoder import build_prerun_payload
 from shared.tallyfy_queries import refusal_reason
 from shared.templates import left_out
 
@@ -455,6 +455,7 @@ class PipefyMigrationOrchestrator:
                 # Create checklist in Tallyfy
                 created_checklist = self.tallyfy_client.create_checklist(checklist_data)
                 checklist_id = created_checklist['id']
+                self._store_kickoff_labels(checklist_id, template_captures)
 
                 # Create steps (transformed from phases)
                 for step in steps:
@@ -533,6 +534,7 @@ class PipefyMigrationOrchestrator:
         total_cards = 0
         successful = 0
         failed = 0
+        errors = []
         
         for pipe in pipes:
             # Get cards for this pipe
@@ -590,6 +592,7 @@ class PipefyMigrationOrchestrator:
                 except Exception as e:
                     logger.error(f"Failed to migrate card {card.get('title', 'unknown')}: {e}")
                     failed += 1
+                    errors.append(f"{card.get('title', 'unknown')}: {refusal_reason(e)}")
                     if not self.config['migration']['options'].get('continue_on_error', False):
                         raise
         
@@ -602,7 +605,8 @@ class PipefyMigrationOrchestrator:
         return {
             'total': total_cards,
             'successful': successful,
-            'failed': failed
+            'failed': failed,
+            'errors': errors
         }
     
     def _phase_tables(self, dry_run: bool) -> Dict[str, Any]:
@@ -775,7 +779,7 @@ class PipefyMigrationOrchestrator:
         """Transform Pipefy card to Tallyfy process"""
         return {
             'checklist_id': checklist_id,
-            'title': card.get('title', 'Untitled Process'),
+            'name': card.get('title', 'Untitled Process'),
             'description': card.get("text", ''),
             'status': 'active' if not card.get('done') else 'completed',
             'due_date': card.get('due_date'),
@@ -786,6 +790,13 @@ class PipefyMigrationOrchestrator:
             'labels': [l.get('name') for l in card.get('labels', [])]
         }
     
+    def _store_kickoff_labels(self, checklist_id: str, captures: List[Dict[str, Any]]) -> None:
+        """Remember which fields of the source are kick-off fields of this template, each with its label."""
+        for capture in captures:
+            source_id, label = capture.get('external_ref'), capture.get('label')
+            if source_id and label:
+                self.id_mapper.add_mapping(f'{checklist_id}/{source_id}', label, 'kickoff_label')
+
     def _split_kickoff_values(self, card: Dict[str, Any],
                              checklist_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
@@ -799,56 +810,31 @@ class PipefyMigrationOrchestrator:
         omitting it from the launch fails that launch with a 422 whenever the
         field is required -- losing the entire card, not just one value.
 
-        Returns ``(prerun, task_values)``. A pipe whose template has no kick-off
-        fields returns an empty ``prerun`` and every value unchanged, which is
-        the behaviour that predates this method.
+        Only a field of the start form goes into the kick-off form. A field of a
+        phase can have the same label, and its value belongs to a step.
+
+        Returns ``(prerun, task_values)``. Raises when a kick-off value can't be
+        placed, so that the card gets an entry in the report.
         """
-        raw_values, labels = self._collect_card_field_values(card)
-        if not raw_values:
-            return {}, {}
-
-        try:
-            captures = self.kickoff_cache.get(checklist_id)
-        except Exception as exc:
-            # No definitions means nothing resolves to a timeline_id, so there is
-            # nothing safe to put in `prerun`. Leave every value on the task path
-            # rather than guessing: the API discards unrecognised prerun keys and
-            # still returns 201, so a guess would be silent loss.
-            logger.warning(
-                "Could not read kick-off fields for checklist %s (%s); "
-                "sending no prerun for card %s",
-                checklist_id, exc, card.get('id'),
-            )
-            return {}, raw_values
-
-        if not captures:
-            return {}, raw_values
-
         kickoff_raw: Dict[str, Any] = {}
         task_values: Dict[str, Any] = {}
-        for key, value in raw_values.items():
-            candidates = [key] + labels.get(key, [])
-            match = next(
-                (c for c in candidates if resolve_capture(c, captures) is not None),
-                None,
-            )
-            if match is not None:
-                kickoff_raw[match] = value
+        for field in card.get('fields') or []:
+            values, _ = self._collect_card_field_values({'fields': [field]})
+            source_id = (field.get('field') or {}).get('id')
+            label = self.id_mapper.get_tallyfy_id(f'{checklist_id}/{source_id}', 'kickoff_label')
+            if label is None:
+                task_values.update(values)
             else:
-                task_values[key] = value
+                kickoff_raw.update({label: value for value in values.values()})
 
         if not kickoff_raw:
             return {}, task_values
 
+        captures = self.kickoff_cache.get(checklist_id)
         reshape_assignee_values(
             kickoff_raw, captures,
-            fallback_keys=labels,
             user_id_mapper=lambda uid: self.id_mapper.get_tallyfy_id(str(uid), 'user'),
         )
-
-        # strict: an unresolvable key would be dropped server-side with a 201, so
-        # silence would be silent data loss. Every key was just proven resolvable,
-        # so this should never fire -- if it does, cache and encoder disagree.
         return build_prerun_payload(kickoff_raw, captures, strict=True), task_values
 
     def _migrate_card_fields(self, card: Dict[str, Any], run_id: str,

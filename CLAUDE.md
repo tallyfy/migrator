@@ -187,7 +187,9 @@ monday instead took a `kick_off_form` argument, which is not the key the API rea
 which no orchestrator ever passed.
 
 Step `captures` (form fields on a step) ARE created and are a different thing from
-template-level kick-off fields -- do not conflate them.
+template-level kick-off fields -- do not conflate them. A field of a step can have the same
+label as a kick-off field, so pipefy and process-street remember for each template which
+source fields are kick-off fields (`_store_kickoff_labels()`), and only those go into `prerun`.
 
 `resolve_capture()` finds the field of a value by its id, its alias or its label. When several
 fields have the label, it raises `PrerunEncodingError` with the label in it, because the value

@@ -41,7 +41,7 @@ from shared.form_field_values import (
 )
 from shared.kickoff_fields import KickoffFieldCache
 from shared.missing_members import add_invite_switch, dry_run_is_set
-from shared.prerun_encoder import build_prerun_payload, resolve_capture
+from shared.prerun_encoder import build_prerun_payload
 from shared.tallyfy_queries import refusal_reason
 from shared.templates import left_out
 
@@ -432,6 +432,7 @@ class MigrationOrchestrator:
                 # Create checklist in Tallyfy
                 created_checklist = self.tallyfy_client.create_checklist(tallyfy_checklist)
                 checklist_id = created_checklist['id']
+                self._store_kickoff_labels(checklist_id, template_captures)
 
                 # Create steps
                 for step in steps:
@@ -496,6 +497,7 @@ class MigrationOrchestrator:
         
         successful = 0
         failed = 0
+        errors = []
         
         for ps_run in self.progress.track(ps_runs, description="Migrating instances"):
             try:
@@ -517,7 +519,7 @@ class MigrationOrchestrator:
                 # Create process in Tallyfy
                 process_data = {
                     'checklist_id': checklist_id,
-                    'title': ps_run.get('name', 'Process Instance'),
+                    'name': ps_run.get('name', 'Process Instance'),
                     'status': self._map_run_status(ps_run.get('status')),
                     'created_at': self.user_transformer.convert_datetime(ps_run.get('created_at')),
                     'external_ref': ps_run.get('id')
@@ -541,11 +543,12 @@ class MigrationOrchestrator:
                 self._migrate_form_values(ps_run, run_id, form_values=task_values)
                 
                 successful += 1
-                logger.debug(f"Created process: {process_data['title']}")
+                logger.debug(f"Created process: {process_data['name']}")
                 
             except Exception as e:
                 logger.error(f"Failed to migrate run {ps_run.get('id', 'unknown')}: {e}")
                 failed += 1
+                errors.append(f"{ps_run.get('name', 'unknown')}: {refusal_reason(e)}")
                 if not self.config['migration']['options'].get('continue_on_error', False):
                     raise
         
@@ -554,7 +557,8 @@ class MigrationOrchestrator:
         return {
             'total': len(ps_runs),
             'successful': successful,
-            'failed': failed
+            'failed': failed,
+            'errors': errors
         }
     
     def _phase_comments(self, dry_run: bool) -> Dict[str, Any]:
@@ -666,6 +670,13 @@ class MigrationOrchestrator:
         if ps_field_id and label:
             self.id_mapper.add_mapping(ps_field_id, label, 'field_label')
     
+    def _store_kickoff_labels(self, checklist_id: str, captures: List[Dict[str, Any]]) -> None:
+        """Remember which fields of the source are kick-off fields of this template, each with its label."""
+        for capture in captures:
+            source_id, label = capture.get('external_ref'), capture.get('label')
+            if source_id and label:
+                self.id_mapper.add_mapping(f'{checklist_id}/{source_id}', label, 'kickoff_label')
+
     def _split_kickoff_values(self, ps_run: Dict,
                              checklist_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
@@ -679,67 +690,31 @@ class MigrationOrchestrator:
         omitting it from the launch fails that launch with a 422 whenever the
         field is required -- losing the entire run, not just one value.
 
-        Returns ``(prerun, task_values)``. Both may be empty. A template with no
-        kick-off fields returns an empty ``prerun`` and every value unchanged,
-        which is the behaviour that predates this method.
+        Only a field of the kick-off form goes into it. A field of a task can
+        have the same label, and its value belongs to a step.
+
+        Returns ``(prerun, task_values)``. Both may be empty. Raises when a
+        kick-off value can't be placed, so that the run gets an entry in the
+        report.
         """
-        form_values = ps_run.get('formValues', {}) or {}
-        if not form_values:
-            return {}, {}
-
-        try:
-            captures = self.kickoff_cache.get(checklist_id)
-        except Exception as exc:
-            # No definitions means nothing can be resolved to a timeline_id, so
-            # there is nothing safe to put in `prerun`. Leave every value on the
-            # task path rather than guessing: the API discards unrecognised
-            # prerun keys and still returns 201, so a guess would be silent loss.
-            logger.warning(
-                "Could not read kick-off fields for checklist %s (%s); "
-                "sending no prerun for run %s",
-                checklist_id, exc, ps_run.get('id'),
-            )
-            return {}, form_values
-
-        if not captures:
-            return {}, form_values
-
         kickoff_raw: Dict[str, Any] = {}
         task_values: Dict[str, Any] = {}
-        for field_id, value in form_values.items():
-            # Match on the same identifiers the encoder resolves against, and on
-            # the ids this migration recorded for the field at template time.
-            candidates = [field_id]
-            mapped = self.id_mapper.get_tallyfy_id(field_id, "field")
-            if mapped:
-                candidates.append(mapped)
-            label = self.id_mapper.get_tallyfy_id(field_id, 'field_label')
-            if label:
-                candidates.append(label)
-
-            match = next(
-                (c for c in candidates if resolve_capture(c, captures) is not None),
-                None,
-            )
-            if match is None:
+        for field_id, value in (ps_run.get('formValues') or {}).items():
+            label = self.id_mapper.get_tallyfy_id(f'{checklist_id}/{field_id}', 'kickoff_label')
+            if label is None:
                 task_values[field_id] = value
             else:
-                kickoff_raw[match] = value
+                kickoff_raw[label] = value
 
         if not kickoff_raw:
             return {}, task_values
 
+        captures = self.kickoff_cache.get(checklist_id)
         reshape_assignee_values(
             kickoff_raw, captures,
             user_id_mapper=lambda uid: self.id_mapper.get_tallyfy_id(str(uid), 'user'),
         )
-
-        # strict: an unresolvable key here would be dropped server-side with a
-        # 201, so silence would be silent data loss. Every key was just proven
-        # resolvable above, so strict mode should never fire -- if it does, the
-        # cache and the encoder disagree and that is worth failing on.
-        prerun = build_prerun_payload(kickoff_raw, captures, strict=True)
-        return prerun, task_values
+        return build_prerun_payload(kickoff_raw, captures, strict=True), task_values
 
     def _migrate_form_values(self, ps_run: Dict, run_id: str,
                              form_values: Optional[Dict[str, Any]] = None):

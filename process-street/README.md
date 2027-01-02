@@ -13,7 +13,7 @@ This is open source software that we are happy to share with the community. Whil
 
 ## 🎯 Overview
 
-This enterprise-grade migration system provides a comprehensive solution for migrating data from Process Street to Tallyfy. It matches users to Tallyfy members by email address and handles the complete transfer of organizations, workflows (templates), checklists (workflow runs), form data, comments, and associated metadata while maintaining data integrity and relationships.
+This enterprise-grade migration system provides a comprehensive solution for migrating data from Process Street to Tallyfy. It matches users to Tallyfy members by email address and makes a template from each workflow. Workflow runs, comments and files don't come along yet ([#30](https://github.com/tallyfy/migrator/issues/30)).
 
 ## ✅ Production Ready
 
@@ -203,18 +203,13 @@ The migration runs in sequential phases:
 - Transforms form fields to field
 
 ### 5. Instances Phase (Checklists)
-- Migrates active workflow runs
-- Preserves completion status
-- Maintains form field values
+- Not done yet: Tallyfy refuses each process ([#30](https://github.com/tallyfy/migrator/issues/30))
 
 ### 6. Comments Phase
-- Transfers all comments
-- Maintains threading
-- Preserves timestamps
+- Not done yet ([#30](https://github.com/tallyfy/migrator/issues/30))
 
 ### 7. Files Phase
-- Downloads and re-uploads attachments
-- Handles large files via S3 (optional)
+- Not done yet ([#30](https://github.com/tallyfy/migrator/issues/30))
 
 ### 8. Webhooks Phase
 - Recreates webhooks
@@ -234,14 +229,10 @@ The migration runs in sequential phases:
 | Workflows (Templates) | Checklists | Complete structure preserved |
 | Tasks | Steps | Including order and dependencies |
 | Form Fields | field | All standard field types |
-| Checklists (Runs) | Processes | Active and completed |
 | Users | Members | Matched by email address |
 | Groups | Groups | With member assignments |
-| Comments | Comments | Full thread history |
-| File Attachments | Files | Up to 100MB directly |
 | Webhooks | Webhooks | Event mapping |
 | Assignments | Assignments | User-to-process links |
-| Due Dates | Due Dates | Preserved exactly |
 
 ### ✅ Field Type Mappings
 
@@ -705,9 +696,6 @@ def migrate_attachments(checklist_id):
 
 - [ ] All missing people invited and able to log in
 - [ ] Workflows appear correctly as checklists
-- [ ] Active processes show correct status
-- [ ] Form data preserved accurately
-- [ ] Comments and attachments accessible
 - [ ] Webhooks firing correctly
 - [ ] Permissions and assignments correct
 

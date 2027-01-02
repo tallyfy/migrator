@@ -401,7 +401,7 @@ class TallyfyClient:
         self.stats['data_imported'].setdefault('processes', 0)
         self.stats['data_imported']['processes'] += 1
         
-        logger.info(f"Created process: {process_data.get('title', 'Untitled')}")
+        logger.info(f"Created process: {process_data.get('name', 'Untitled')}")
         return result
     
     def get_process(self, run_id: str) -> Dict[str, Any]:

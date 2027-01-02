@@ -152,6 +152,14 @@ def test_a_template_that_lacks_a_step_is_an_error(vendor, refuses, errors, tally
         'total': 1, 'successful': 1 - len(errors), 'failed': len(errors), 'errors': errors}
 
 
+def test_process_street_names_a_run_that_fails(tallyfy, tmp_path):
+    run = {'id': 'k1', 'name': 'A deal', 'workflowId': 'w1'}
+    start('process-street', tallyfy, tmp_path, SOURCE=json.dumps({**SOURCES['process-street'][1], 'list_checklists': [run]}))
+    assert newest_report(tmp_path)['results']['instances'] == {
+        'total': 1, 'successful': 0, 'failed': 1, 'errors': ['A deal: The selected checklist id is invalid.']}
+    assert {process['name'] for process in posted(tallyfy, f'{INSIDE}/runs')} == {'A deal'}
+
+
 @pytest.mark.parametrize('refuses, started', [(False, 1), (True, 0)], ids=['complete', 'incomplete'])
 class TestProcessOfATemplate:
 
