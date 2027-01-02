@@ -504,7 +504,7 @@ class TestPipefyLaunchCarriesKickoffValues:
         obj = types.SimpleNamespace()
         obj.kickoff_cache = _Cache()
         obj.id_mapper = _IDMapper()
-        obj._collect_card_field_values = lambda card: ({f["field"]["id"]: f["value"] for f in card["fields"]}, {})
+        obj._collect_card_field_values = lambda card, checklist_id: ({f["field"]["id"]: f["value"] for f in card["fields"]}, {})
         card = {"id": "card1", "fields": [{"field": {"id": name}, "value": value} for name, value in raw_values.items()]}
         return ns["M"]._split_kickoff_values(obj, card, checklist_id)
 

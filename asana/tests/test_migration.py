@@ -130,19 +130,19 @@ class TestSectionsOfAProject(unittest.TestCase):
             {'project': {'gid': 'p8', 'name': 'Ideas'}, 'section': None},
             {'project': {'gid': 'p1', 'name': 'Onboarding'}, 'section': {'gid': 's2', 'name': 'First week'}},
         ]},
-        {'gid': 't2', 'name': 'Order a laptop', 'memberships': [
+        {'gid': 't2', 'name': 'Order a laptop', 'approval_status': 'pending', 'memberships': [
             {'project': {'gid': 'p9', 'name': 'Purchases'}, 'section': {'gid': 's9', 'name': 'Open'}},
             {'project': {'gid': 'p1', 'name': 'Onboarding'}, 'section': {'gid': 's1', 'name': 'First day'}},
         ]},
     ]
 
-    def steps_of(self, layout):
-        """The steps of this project, with the fields of a task that our own client asks for."""
+    def steps_of(self, layout, part='name'):
+        """This part of each step of the project, with the fields of a task that our own client asks for."""
         client = AsanaClient('token', 'w1')
         client._paginate = lambda address, params: self.asked_for(self.TASKS, params['opt_fields'].split(','))
         project = {'gid': 'p1', 'name': 'Onboarding', 'layout': layout, 'team': {}}
         blueprint = TemplateTransformer().transform_project_to_blueprint(project, self.SECTIONS, client.get_tasks('p1'), [])
-        return [step['name'] for step in blueprint['steps']]
+        return [step[part] for step in blueprint['steps']]
 
     def asked_for(self, answer, fields):
         """Asana gives the gid of an object, and the fields that the request names."""
@@ -161,6 +161,9 @@ class TestSectionsOfAProject(unittest.TestCase):
         self.assertEqual(self.steps_of('board'), [
             'First day - Start', 'Order a laptop', 'First day - Complete',
             'First week - Start', 'Meet the team', 'First week - Complete'])
+
+    def test_an_approval_stays_one(self):
+        self.assertEqual(self.steps_of('list', 'type'), ['task', 'approval', 'task', 'task'])
 
 
 class TestTaskWithoutAName(unittest.TestCase):

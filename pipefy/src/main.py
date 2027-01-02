@@ -496,7 +496,7 @@ class PipefyMigrationOrchestrator:
                             live_id = created_capture.get('id')
                             if live_id:
                                 self.id_mapper.add_mapping(
-                                    source_field_id, str(live_id), 'field'
+                                    f'{checklist_id}/{source_field_id}', str(live_id), 'field'
                                 )
 
                 # Map pipe ID. Only now, because no process may start from a template that lacks a step.
@@ -577,7 +577,7 @@ class PipefyMigrationOrchestrator:
                     # Values already sent as `prerun` are excluded: they have
                     # no task to belong to, so the strict resolver would raise
                     # on values that in fact migrated correctly.
-                    self._migrate_card_fields(card, run_id, only_values=task_values)
+                    self._migrate_card_fields(card, run_id, checklist_id, only_values=task_values)
                     
                     # Migrate comments
                     if card.get('comments'):
@@ -819,7 +819,7 @@ class PipefyMigrationOrchestrator:
         kickoff_raw: Dict[str, Any] = {}
         task_values: Dict[str, Any] = {}
         for field in card.get('fields') or []:
-            values, _ = self._collect_card_field_values({'fields': [field]})
+            values, _ = self._collect_card_field_values({'fields': [field]}, checklist_id)
             source_id = (field.get('field') or {}).get('id')
             label = self.id_mapper.get_tallyfy_id(f'{checklist_id}/{source_id}', 'kickoff_label')
             if label is None:
@@ -837,7 +837,7 @@ class PipefyMigrationOrchestrator:
         )
         return build_prerun_payload(kickoff_raw, captures, strict=True), task_values
 
-    def _migrate_card_fields(self, card: Dict[str, Any], run_id: str,
+    def _migrate_card_fields(self, card: Dict[str, Any], run_id: str, checklist_id: str,
                              only_values: Optional[Dict[str, Any]] = None):
         """
         Write a card's field values onto the process that was created from it.
@@ -858,7 +858,7 @@ class PipefyMigrationOrchestrator:
         task to belong to, so leaving them in would make the strict resolver
         raise on values that in fact migrated correctly.
         """
-        raw_values, labels = self._collect_card_field_values(card)
+        raw_values, labels = self._collect_card_field_values(card, checklist_id)
         if only_values is not None:
             raw_values = {k: v for k, v in raw_values.items() if k in only_values}
         if not raw_values:
@@ -888,12 +888,14 @@ class PipefyMigrationOrchestrator:
             len(raw_values), len(payloads), run_id,
         )
 
-    def _collect_card_field_values(self, card: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, List[str]]]:
+    def _collect_card_field_values(self, card: Dict[str, Any],
+                                   checklist_id: str) -> Tuple[Dict[str, Any], Dict[str, List[str]]]:
         """
         Flatten a Pipefy card's fields into ``{key: value}`` plus resolution hints.
 
         The key is the Tallyfy capture id this field was mapped to at template
-        time when that mapping exists, and the Pipefy field id otherwise. The
+        time when that mapping exists, and the Pipefy field id otherwise. Several
+        pipes can have the same field id, so the mapping names the template too. The
         hints add the Pipefy field id and label as fallbacks, so a value still
         resolves when the id mapping is missing but the label survived.
 
@@ -937,7 +939,7 @@ class PipefyMigrationOrchestrator:
             if value in (None, '', []):
                 continue
 
-            key = self.id_mapper.get_tallyfy_id(source_id, "field") or source_id
+            key = self.id_mapper.get_tallyfy_id(f'{checklist_id}/{source_id}', 'field') or source_id
             if key in (None, ''):
                 logger.warning(
                     "Skipping a card field with no id and no mapping: %r", definition

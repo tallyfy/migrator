@@ -190,6 +190,7 @@ Step `captures` (form fields on a step) ARE created and are a different thing fr
 template-level kick-off fields -- do not conflate them. A field of a step can have the same
 label as a kick-off field, so pipefy and process-street remember for each template which
 source fields are kick-off fields (`_store_kickoff_labels()`), and only those go into `prerun`.
+Several pipes can have the same field id, so pipefy stores the id of each step field with its template too.
 
 `resolve_capture()` finds the field of a value by its id, its alias or its label. When several
 fields have the label, it raises `PrerunEncodingError` with the label in it, because the value
