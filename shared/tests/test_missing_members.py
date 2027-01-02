@@ -37,7 +37,11 @@ class Tallyfy(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.requests.append(('GET', self.path, None))
-        found = {INSIDE: {'name': 'Work'}, f'{INSIDE}/checklists/c1': self.server.template}.get(self.path)
+        found = {
+            INSIDE: {'name': 'Work'}, f'{INSIDE}/checklists/c1': self.server.template,
+            f'{INSIDE}/runs/r1/form-fields': {
+                'form_fields': self.server.step_fields, 'ko_form_fields': (self.server.template or {}).get('prerun', [])},
+        }.get(self.path)
         self._answer(200, {'data': found}) if found else self._answer(404, {})
 
     def do_POST(self):
@@ -60,6 +64,11 @@ class Tallyfy(BaseHTTPRequestHandler):
             self.server.taken.append((self.path, body))
         self._answer(status, answer)
 
+    def do_PUT(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.server.requests.append(('PUT', self.path, body))
+        self._answer(200 if self.path == f'{INSIDE}/runs/r1/tasks/t1' else 404, {'data': {'id': 't1'}})
+
     def _create_template(self, body):
         errors = refused_template(body)
         if errors or self.server.refuses_templates:
@@ -76,6 +85,8 @@ class Tallyfy(BaseHTTPRequestHandler):
         return 201, {'data': {'id': 's1'}}
 
     def _start_process(self, body):
+        if body.get('checklist_id') != 'c1':
+            return 422, {'message': 'The given data was invalid.', 'errors': {'checklist_id': ['The selected checklist id is invalid.']}}
         errors = refused_answers((self.server.template or {}).get('prerun', []), body.get('prerun') or {})
         if errors:
             return 422, {'message': 'The given data was invalid.', 'errors': errors}
@@ -85,7 +96,9 @@ class Tallyfy(BaseHTTPRequestHandler):
         errors = refused_fields('capture', [body])
         if errors:
             return 422, {'message': 'The given data was invalid.', 'errors': errors}
-        return 201, {'data': {'id': 'f1'}}
+        field = {**body, 'id': f's{len(self.server.step_fields)}', 'task_id': 't1'}
+        self.server.step_fields.append(field)
+        return 201, {'data': field}
 
     def _nothing(self, body):
         return 200, {'data': [], 'meta': {'hasMore': False, 'count': 0}}
@@ -131,7 +144,7 @@ class Tallyfy(BaseHTTPRequestHandler):
 def tallyfy():
     server = HTTPServer(('127.0.0.1', 0), Tallyfy)
     server.members = [{'id': '41', 'email': 'ada@example.com'}]
-    server.requests, server.taken, server.refusal, server.template = [], [], None, None
+    server.requests, server.taken, server.refusal, server.template, server.step_fields = [], [], None, None, []
     server.refuses_templates = server.refuses_steps = False
     server.url = f'http://127.0.0.1:{server.server_port}'
     thread = threading.Thread(target=server.serve_forever, args=(0.01,))
@@ -458,28 +471,6 @@ def test_typeform_makes_a_process_of_each_response(tallyfy, tmp_path):
         ('c1', {'f0': 'zoe@example.com', 'f1': [
             {'id': 1, 'text': 'Red', 'selected': True}, {'id': 3, 'text': 'Blue', 'selected': True}]}),
     ]
-
-
-@pytest.mark.parametrize('group_title, second, answered, prerun', [
-    ('You', 'Kitchen', ['q1', 'q2'], {'f0': 'zoe@example.com', 'f1': 'Dirty'}),
-    ('You', 'Kitchen', ['q2'], {'f1': 'Dirty'}),
-    ('Kitchen', 'Kitchen', ['q1', 'q2'], {'f0': 'zoe@example.com', 'f1': 'Dirty'}),
-    ('You', 'Your address', ['q1', 'q2'], None),
-    ('You', 'Your address', ['q1'], None),
-    ('You', 'Your address', ['q2'], None),
-    ('You', 'Your address ', ['q1'], None),
-    ('You', 'Your address ', ['q2'], None),
-])
-def test_typeform_reads_the_answers_inside_a_group_and_a_matrix(group_title, second, answered, prerun, tallyfy, tmp_path):
-    """With the same title twice, an answer could end up in the field of the other question."""
-    group = {'id': 'g1', 'type': 'group', 'title': group_title, 'properties': {'fields': [{'id': 'q1', 'type': 'email', 'title': 'Your address'}]}}
-    matrix = {'id': 'm1', 'type': 'matrix', 'title': 'Rooms', 'properties': {'fields': [
-        {'id': 'q2', 'type': 'multiple_choice', 'title': second, 'properties': {'choices': [{'label': 'Clean'}, {'label': 'Dirty'}]}}]}}
-    answers = {'q1': {'type': 'email', 'email': 'zoe@example.com', 'field': {'id': 'q1'}}, 'q2': {'type': 'choice', 'choice': {'label': 'Dirty'}, 'field': {'id': 'q2'}}}
-    start('typeform', tallyfy, tmp_path, RESPONDENTS='["zoe@example.com"]', SOURCE=json.dumps({
-        'get_form': {'id': 'f1', 'title': 'Contact', 'fields': [group, matrix]}, 'get_responses': {'items': [{'response_id': 'r1', 'answers': [answers[question] for question in answered]}]}}))
-    assert [process['prerun'] for process in posted(tallyfy, f'{INSIDE}/runs')] == ([prerun] if prerun else [])
-    assert ['Your address' in error for error in newest_report(tmp_path)['errors']] == ([] if prerun else [True])
 
 
 @pytest.mark.parametrize('vendor', ['typeform', 'surveymonkey'])

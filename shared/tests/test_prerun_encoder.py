@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from prerun_encoder import (  # noqa: E402
     PRERUN_KEY,
+    PrerunEncodingError,
     build_prerun_payload,
     encode_assignees_form,
     encode_field_value,
@@ -195,6 +196,15 @@ class TestResolveCapture:
 
     def test_unknown_key_resolves_to_none(self):
         assert resolve_capture('nope', [capture('text')]) is None
+
+    def test_spaces_at_both_ends_of_a_label_do_not_count(self):
+        assert resolve_capture(' Town', [{'id': 'f0', 'label': 'Town '}])['id'] == 'f0'
+
+    def test_two_fields_with_the_label_are_refused(self):
+        fields = [{'id': 'f0', 'label': 'Why?'}, {'id': 'f1', 'label': 'Why? '}]
+        with pytest.raises(PrerunEncodingError, match='"Why\\?"'):
+            resolve_capture('Why?', fields)
+        assert resolve_capture('f1', fields) is fields[1]
 
 
 class TestBuildPrerunPayload:

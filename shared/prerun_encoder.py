@@ -116,6 +116,18 @@ def _find_option(options: Sequence[Dict[str, Any]], value: Any) -> Optional[Dict
     return None
 
 
+def lost_choices(value: Any, capture: Dict[str, Any]) -> List[str]:
+    """The choices of a value that its field doesn't have, each with the label of the field."""
+    if (capture.get('field_type') or capture.get('type')) not in ('dropdown', 'radio', 'multiselect'):
+        return []
+    options = _capture_options(capture)
+    return [
+        f"{capture.get('label') or capture.get('alias') or capture.get('id')}: {choice}"
+        for choice in (value if isinstance(value, (list, tuple, set)) else [value])
+        if choice not in (None, '') and _find_option(options, choice) is None
+    ]
+
+
 def _option_payload(option: Dict[str, Any], selected: Optional[bool] = None) -> Dict[str, Any]:
     """
     Build the {"id":.., "text":..} pair the API validates against.
@@ -407,20 +419,28 @@ def resolve_capture(
 
     Keys are matched against ``timeline_id``, ``id``, ``alias`` and ``label``,
     in that order, so migrators can address fields by whichever identifier they
-    happen to hold.
-    """
-    if not captures:
-        return None
+    happen to hold. Tallyfy takes the spaces off both ends of a label, so they
+    don't count.
 
-    for attribute in ('timeline_id', 'id', 'alias', 'label'):
+    Raises:
+        PrerunEncodingError: When several fields have the label. The value could
+            end up in the wrong one, and nobody would notice.
+    """
+    captures = [capture for capture in captures or [] if isinstance(capture, dict)]
+
+    for attribute in ('timeline_id', 'id', 'alias'):
         for capture in captures:
-            if not isinstance(capture, dict):
-                continue
             candidate = capture.get(attribute)
             if candidate is not None and str(candidate) == str(key):
                 return capture
 
-    return None
+    title = str(key).strip()
+    found = [capture for capture in captures
+             if capture.get('label') is not None and str(capture['label']).strip() == title]
+    if len(found) > 1:
+        raise PrerunEncodingError(
+            f'Several fields have the title "{title}", so nobody can tell which one a value belongs to.')
+    return found[0] if found else None
 
 
 def normalize_prerun_object(value: Any) -> Dict[str, Any]:
@@ -522,6 +542,12 @@ def build_prerun_payload(
             )
             continue
 
+        # In the log only, a choice that the field doesn't have would be lost beside one that it has.
+        lost = lost_choices(raw_value, capture) if strict else []
+        if lost:
+            unresolved += lost
+            continue
+
         encoded = encode_field_value(raw_value, capture, **options)
 
         if encoded in (None, []) and raw_value not in (None, '', [], {}):
@@ -563,7 +589,7 @@ def build_prerun_payload(
         ]
         raise UnresolvedFieldError(
             f"{len(unresolved)} kick-off value(s) could not be matched to a field on "
-            f"the target template and would be silently discarded: "
+            f"the target template, or to one of its choices, and would be silently discarded: "
             f"{sorted(map(str, unresolved))}. Available kick-off fields: {available}",
             unresolved,
         )

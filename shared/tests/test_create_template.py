@@ -73,12 +73,27 @@ def refused_fields(name, fields):
     return errors
 
 
+def fits(field, answer):
+    """Whether an answer has the shape and the choices that Tallyfy wants for this type of field."""
+    kind, choices = field['field_type'], {choice['id']: choice['text'] for choice in field.get('options') or []}
+    if kind == 'radio':
+        return answer in choices.values()
+    if kind in ('dropdown', 'multiselect'):
+        picked = [answer] if kind == 'dropdown' else answer
+        return isinstance(picked, list) and all(isinstance(one, dict) and choices.get(one['id']) == one['text'] for one in picked)
+    if kind == 'date':
+        return bool(re.match(r'\d{4}-\d\d-\d\d|\d\d?/\d\d?/\d{4}', str(answer)))
+    return kind in ('file', 'table', 'assignees_form') or isinstance(answer, str)
+
+
 def refused_answers(fields, answers):
-    """What Tallyfy says about the answers that the rules of their fields don't allow."""
+    """What Tallyfy says about the answers that their fields don't allow."""
     errors = {}
     for field in fields:
         answer, rules = answers.get(field['id']), field.get('field_validation') or []
-        if answer and rules:
+        if answer and not fits(field, answer):
+            errors[f"prerun.{field['id']}"] = ['Invalid choice or value.']
+        elif answer and rules:
             size = float(answer) if rules[0] in ('numeric', 'integer') else len(answer)
             limits = dict(rule.split(':') for rule in rules if ':' in rule)
             if not float(limits.get('min', size)) <= size <= float(limits.get('max', size)):

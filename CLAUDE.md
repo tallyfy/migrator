@@ -189,6 +189,16 @@ which no orchestrator ever passed.
 Step `captures` (form fields on a step) ARE created and are a different thing from
 template-level kick-off fields -- do not conflate them.
 
+`resolve_capture()` finds the field of a value by its id, its alias or its label. When several
+fields have the label, it raises `PrerunEncodingError` with the label in it, because the value
+could end up in the wrong field and nobody would notice. Let it reach the report: no process
+for that response or card, and an entry under `errors`.
+
+Each value that the source gives is in the process, or the report names it with its response
+or card. A choice that the field doesn't have raises under `strict=True` (`lost_choices()`).
+`shared/tests/test_answers.py` runs typeform, surveymonkey and pipefy from the command line
+with answers like those of the real APIs.
+
 **Still open (#3): eight vendors never reach a create call.** basecamp, clickup,
 cognito-forms, google-forms, jotform, nextmatter, trello and wrike have theirs
 commented out, every one referencing `create_template` -- a method that exists nowhere

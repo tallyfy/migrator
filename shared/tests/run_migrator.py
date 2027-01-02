@@ -95,12 +95,12 @@ TYPEFORM_RESPONSES = {'items': [
         {'type': 'choices', 'choices': {'labels': ['Red', 'Blue']}, 'field': {'id': 'q2', 'type': 'multiple_choice'}},
     ]}
     for number, email in enumerate(RESPONDENTS)
-]}
+], 'total_items': len(RESPONDENTS)}
 SURVEYMONKEY_RESPONSES = {'data': [
     {'id': f'r{number}', 'metadata': {'respondent': {'email': email}},
      'pages': [{'id': 'p1', 'questions': [{'id': 'q1', 'answers': [{'text': email}]}]}]}
     for number, email in enumerate(RESPONDENTS)
-]}
+], 'total': len(RESPONDENTS)}
 
 MONDAY_BOARD = {
     'id': 'b1', 'name': 'Sales', 'description': None, 'board_kind': 'public', 'state': 'active', 'workspace_id': 'w1',
@@ -133,7 +133,7 @@ def surveymonkey(client, method, address, **kwargs):
             {'id': person['id'], 'username': person['username'], 'href': f"https://example.com/members/{person['id']}"}
             for person in people if person['group'] == members
         ]}
-    return {
+    answer = {
         '/users/me': {'username': json.loads(os.getenv('OWNER_USERNAME', '"work"')), 'email': 'bo@example.com', 'first_name': 'Bo', 'last_name': 'New'},
         '/groups': {'data': [{'id': 'g1', 'name': 'Team'}, {'id': 'g2', 'name': 'Other team'}]},
         '/surveys': {'data': [{'id': 's1', 'title': 'Contact'}] if RESPONDENTS else []},
@@ -143,6 +143,8 @@ def surveymonkey(client, method, address, **kwargs):
         '/surveys/s1/responses/bulk': SURVEYMONKEY_RESPONSES,
         **json.loads(os.getenv('SOURCE', '{}')),
     }[address]
+    # A list has the pages
+    return answer[kwargs['params']['page'] - 1] if isinstance(answer, list) else answer
 
 
 # Stands for the real method of the client. It gets what it asks for from the methods beside it.
