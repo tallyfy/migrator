@@ -33,6 +33,7 @@ from src.utils.logger_config import setup_logger
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
 from shared.missing_members import add_invite_switch, dry_run_is_set, one_per_person
+from shared.tallyfy_queries import refusal_reason
 from shared.templates import left_out
 
 logger = setup_logger(__name__)
@@ -89,6 +90,7 @@ class TypeformMigrator:
         self.stats = {
             'start_time': datetime.now(),
             'forms_migrated': 0,
+            'responses_found': 0,
             'responses_migrated': 0,
             'users_migrated': 0,
             'errors': []
@@ -204,6 +206,7 @@ class TypeformMigrator:
                     
                     form['response_count'] = response_count
                     discovery['total_responses'] += response_count
+                    self.stats['responses_found'] += response_count
                     discovery['forms'].append(form)
                     
                     logger.info(f"  - {len(form.get('fields', []))} fields, {response_count} responses")
@@ -371,7 +374,7 @@ class TypeformMigrator:
         all_responses = []
         for form in forms[:5]:  # Sample first 5 forms
             try:
-                responses = self.typeform.get_responses(form['id'], page_size=100)
+                responses = self.typeform.get_responses(form['id'], page_size=self.config.get('max_responses_per_form', 50))
                 all_responses.extend(responses.get('items', []))
             except Exception as e:
                 logger.warning(f"Could not extract respondents from form {form['id']}: {e}")
@@ -431,6 +434,11 @@ class TypeformMigrator:
                     continue
                 
                 logger.info(f"  - Found {len(response_items)} responses")
+
+                left = form.get('response_count', 0) - len(response_items)
+                if left > 0:
+                    self.stats['errors'].append(
+                        f"{form_title}: {left} more responses are not migrated. A run takes {len(response_items)} of a form (MAX_RESPONSES_PER_FORM).")
                 
                 if self.dry_run:
                     logger.info(f"    [DRY RUN] Would create {len(response_items)} processes")
@@ -444,7 +452,7 @@ class TypeformMigrator:
                     kickoff_fields = self.kickoff_fields.require(blueprint_id)
                 except KickoffFieldError as e:
                     logger.error(f"  - Cannot migrate responses for {form_title}: {e}")
-                    self.stats['errors'].append(f"Response migration: {e}")
+                    self.stats['errors'].append(f"{form_title}: {e}")
                     continue
 
                 # Each answer names its question only by its id, also inside a group or a matrix
@@ -455,6 +463,8 @@ class TypeformMigrator:
                     response_id = response.get('response_id', f"response_{idx}")
                     try:
                         process = self.instance_transformer.transform(response, blueprint_id, questions, kickoff_fields)
+                        for answer in process['unplaced']:
+                            self.stats['errors'].append(f"Response {response_id}: Tallyfy has no place for this answer. {answer}")
                         created = self.tallyfy.create_run(
                             checklist_id=process['checklist_id'],
                             name=process['name'],
@@ -465,7 +475,7 @@ class TypeformMigrator:
                         logger.info(f"    ✓ Created process for response {response_id[:8]}")
                     except Exception as e:
                         logger.error(f"    ✗ Failed to migrate response {response_id[:8]}: {e}")
-                        self.stats['errors'].append(f"Response migration: {e}")
+                        self.stats['errors'].append(f"Response {response_id}: {refusal_reason(e)}")
                     
                     # Add delay to avoid rate limits
                     if idx % 10 == 0:
@@ -473,7 +483,7 @@ class TypeformMigrator:
                 
             except Exception as e:
                 logger.error(f"Failed to migrate responses for {form_title}: {e}")
-                self.stats['errors'].append(f"Response migration: {e}")
+                self.stats['errors'].append(f"{form_title}: {e}")
         
         logger.info(f"\nInstance migration complete: {len(instance_mapping)} responses migrated")
         
@@ -552,6 +562,7 @@ class TypeformMigrator:
             'statistics': {
                 'forms_migrated': self.stats['forms_migrated'],
                 'responses_migrated': self.stats['responses_migrated'],
+                'responses_not_migrated': max(0, self.stats['responses_found'] - self.stats['responses_migrated']),
                 'users_migrated': self.stats['users_migrated']
             },
             **self.missing_members.report(),
@@ -620,6 +631,7 @@ def main():
         print(f"Users Migrated: {report['statistics']['users_migrated']}")
         print(f"Missing Members: {len(report['missing_members'])}")
         print(f"Errors: {len(report['errors'])}")
+        print(f"Responses Not Migrated: {report['statistics']['responses_not_migrated']}")
         
         sys.exit(0 if report['status'] == 'completed' else 1)
         

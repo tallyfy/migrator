@@ -63,6 +63,7 @@ class InstanceTransformer:
             'checklist_id': blueprint_id,
             'name': f"Response from {respondent['name']} - {response_id[:8]}",
             'prerun': prerun_data,
+            'unplaced': self._own_answers(answers, form_structure),
             'metadata': {
                 'source': 'typeform',
                 'typeform_response_id': response_id,
@@ -97,6 +98,17 @@ class InstanceTransformer:
                 titles[str(field_id)] = title
         return titles
 
+    def _own_answers(self, answers: List[Dict[str, Any]],
+                     form_structure: Optional[Dict[str, Any]] = None) -> List[str]:
+        """What somebody wrote as "Other", with its question. A field in Tallyfy only takes its own choices."""
+        titles = self._field_titles(form_structure)
+        texts = []
+        for answer in answers:
+            text = (answer.get('choice') or answer.get('choices') or {}).get('other')
+            if text:
+                texts.append(f"{titles.get(str((answer.get('field') or {}).get('id')))}: {text}")
+        return texts
+
     def _extract_answers(self, answers: List[Dict[str, Any]],
                         form_structure: Optional[Dict[str, Any]] = None,
                         kickoff_fields: Optional[List[Dict[str, Any]]] = None
@@ -115,7 +127,6 @@ class InstanceTransformer:
         keys were discarded by the API, which keys strictly by timeline_id.
         """
         titles = self._field_titles(form_structure)
-        labels = [str(field.get('label')) for field in kickoff_fields or []]
         values: Dict[str, Any] = {}
         unnamed: List[str] = []
 
@@ -135,8 +146,6 @@ class InstanceTransformer:
                 unnamed.append(field_id or '<unknown>')
                 continue
 
-            if labels.count(title) > 1:
-                raise ValueError(f'Several questions have the title "{title}", so nobody can tell which one this answer belongs to.')
             values[title] = value
 
         if unnamed:
@@ -184,13 +193,14 @@ class InstanceTransformer:
         
         elif field_type == 'boolean':
             val = answer.get('boolean')
-            return 'yes' if val else 'no' if val is not None else None
+            if val is None:
+                return None
+            # The choices that the field transformer gives these two types of question
+            yes, no = ('I Accept', 'I Decline') if (answer.get('field') or {}).get('type') == 'legal' else ('Yes', 'No')
+            return yes if val else no
         
         elif field_type == 'choice':
-            choice = answer.get('choice')
-            if choice:
-                return choice.get('label', choice.get('ref', ''))
-            return None
+            return (answer.get('choice') or {}).get('label')
         
         elif field_type == 'choices':
             choices = answer.get('choices', {})
@@ -208,10 +218,7 @@ class InstanceTransformer:
             return answer.get('phone_number')
         
         elif field_type == 'file_url':
-            file_url = answer.get('file_url')
-            if file_url:
-                return json.dumps({'url': file_url, 'type': 'file'})
-            return None
+            return answer.get('file_url')
         
         elif field_type == 'payment':
             payment = answer.get('payment')

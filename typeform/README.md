@@ -13,23 +13,21 @@ This is open source software that we are happy to share with the community. Whil
 
 ## 🚀 Overview
 
-Transform your Typeform conversational forms with their sophisticated logic jumps and engaging UI into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether forms should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions, logic jumps, variables, calculations, and responses.
+Transform your Typeform conversational forms with their sophisticated logic jumps and engaging UI into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether forms should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions and responses.
 
 ### Key Benefits
 - ✅ AI-powered form complexity analysis and intelligent splitting
 - ✅ Automatic conversion of large forms (>20 fields) into multi-step workflows
 - ✅ Complete field type mapping with validation preservation
-- ✅ Response data migration with full fidelity
-- ✅ Hidden field and URL parameter support
+- ✅ Each response to a short form becomes a process, with its answers in the kick-off form
 - ✅ Checkpoint/resume for large form libraries
 
 ### What Gets Migrated
 - **Forms** → Tallyfy Blueprints (single form or multi-step workflow)
 - **Questions** → Tallyfy field with appropriate field types
 - **Logic Jumps** and **Variables** → A list in the report, to add by hand
-- **Hidden Fields** → Hidden field or Metadata
-- **Responses** → Process Instances with Data
-- **File Uploads** → Attachments or External Links
+- **Responses** → Processes, with the answers in the kick-off form
+- **File Uploads** → The address of the file at Typeform
 - **Webhooks** → Process Triggers (reconfiguration needed)
 - **Themes** → Basic styling (limited support)
 
@@ -86,7 +84,7 @@ TALLYFY_ORG_ID=your_organization_id
 FORM_SPLITTING_THRESHOLD=20  # Fields above this trigger multi-step consideration
 MIGRATE_RESPONSES=true  # Migrate form responses as process instances
 PRESERVE_LOGIC_JUMPS=true  # Convert logic to conditional rules
-VARIABLE_HANDLING=process_data  # Options: process_data, calculated_fields, metadata
+MAX_RESPONSES_PER_FORM=50  # At most 1000
 ```
 
 ### Required AI Configuration (Essential for Form Splitting)
@@ -151,6 +149,20 @@ python3 src/main.py --invite-missing-members
 ### Parts that don't reach Tallyfy
 
 Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the logic jumps and the text of a statement. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+
+### Which responses come along?
+
+A run takes 50 responses of a form. For more, set `MAX_RESPONSES_PER_FORM`, up to 1000. The report says under `errors` how many responses of a form are left. The last line of the output has the number for all forms.
+
+The process has the answers. Hidden fields, variables, the score and the time of the response don't come along yet ([#30](https://github.com/tallyfy/migrator/issues/30)).
+
+A long form becomes a template with several steps. The answers can't go into these steps yet ([#30](https://github.com/tallyfy/migrator/issues/30)). So no response of that form becomes a process, and the report says so.
+
+### An answer that Tallyfy has no place for
+
+A field in Tallyfy only takes its own choices. When somebody wrote something under "Other", the process starts without it. The report has the text under `errors`, with the id of the response and the title of the question.
+
+Somebody can also have picked a choice that the question doesn't have any more. That response doesn't become a process, and the report names the choice.
 
 ### Two questions with the same title
 
@@ -427,10 +439,6 @@ def migrate_responses(form_id, blueprint_id):
                 field_name = map_field_ref(answer.field.ref)
                 process_data['field_data'][field_name] = extract_answer_value(answer)
             
-            # Handle file uploads
-            if response.file_uploads:
-                process_data['attachments'] = migrate_files(response.file_uploads)
-            
             # Create process instance
             tallyfy_client.create_process(process_data)
             total_migrated += 1
@@ -504,13 +512,7 @@ def process_large_form_library(workspace_id):
    - Preserves skip logic and conditional display
    - Creates decision points in workflow
 
-4. **Variable and Calculation Mapping**: Preserves dynamic elements
-   - Score variables → Process scoring
-   - Price calculations → Calculated fields
-   - Hidden fields → Process metadata
-   - Custom variables → Process data
-
-5. **Response Flow Optimization**: Maintains engagement
+4. **Response Flow Optimization**: Maintains engagement
    - Preserves Typeform's conversational feel where possible
    - Creates logical step progression
    - Minimizes redundant navigation
@@ -563,8 +565,8 @@ def process_large_form_library(workspace_id):
 | Min/max length | ✅ Full | Character limits preserved |
 | Custom error messages | ❌ None | Generic validation messages |
 | Placeholder text | ✅ Full | Preserved as help text |
-| Hidden fields | ✅ Full | As hidden field |
-| Calculated fields | ⚠️ Limited | One-time calculation only |
+| Hidden fields | ❌ Not yet | [#30](https://github.com/tallyfy/migrator/issues/30) |
+| Calculated fields | ❌ Not yet | [#30](https://github.com/tallyfy/migrator/issues/30) |
 | File size limits | ✅ Full | Respects Tallyfy limits |
 
 ## 📊 Migration Phases
@@ -582,16 +584,11 @@ def process_large_form_library(workspace_id):
 - Converts forms to blueprints
 - Groups fields into logical steps (if splitting)
 - Transforms logic jumps to rules
-- Maps variables and calculations
-- Preserves hidden fields
 
 ### Phase 3: Response Migration (1-4 hours)
 - Fetches form responses
 - Creates process instances
 - Maps response data to fields
-- Preserves submission metadata
-- Handles file attachments
-- Maintains response relationships
 
 ### Phase 4: Validation & Testing (15-30 minutes)
 - Verifies field mappings
@@ -653,12 +650,6 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 - **AI Strategy**: Simplifies complex logic while preserving intent
 - **User Impact**: Less dynamic but more predictable
 
-#### Variables & Calculations → Static or Process Data
-- **Before (Typeform)**: Real-time calculations and scoring
-- **After (Tallyfy)**: One-time calculations or manual updates
-- **AI Strategy**: Determines best approach per variable
-- **User Impact**: Some dynamic features become static
-
 ## ⚠️ Known Limitations
 
 ### Cannot Migrate
@@ -667,7 +658,7 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 - ❌ **Calendly Integration**: Manual calendar setup required
 - ❌ **Picture Choices**: Images not displayed, labels only
 - ❌ **Matrix Questions**: Limited table support
-- ❌ **Real-time Calculations**: Become one-time calculations
+- ❌ **Calculations**: The report lists the variables of a form, and the score of a response stays in Typeform
 
 ### Requires Manual Configuration
 - ⚠️ **Complex Logic Jumps**: Some patterns need simplification
@@ -691,7 +682,6 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 - [ ] Verify form splitting decisions are logical
 - [ ] Check field groupings make sense
 - [ ] Confirm logic jumps work correctly
-- [ ] Validate calculations if used
 - [ ] Test end-to-end form completion
 - [ ] Review AI splitting recommendations
 - [ ] Verify response data integrity

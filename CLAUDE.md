@@ -198,6 +198,8 @@ for that response or card, and an entry under `errors`.
 
 Each value that the source gives is in the process, or the report names it with its response
 or card. A choice that the field doesn't have raises under `strict=True` (`lost_choices()`).
+A text under "Other" and a comment have no field, so the transformers of typeform and
+surveymonkey return them as `unplaced`, and the process starts without them.
 `shared/tests/test_answers.py` runs typeform, surveymonkey and pipefy from the command line
 with answers like those of the real APIs.
 

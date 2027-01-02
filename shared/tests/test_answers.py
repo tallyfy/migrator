@@ -92,3 +92,43 @@ def test_pipefy_with_a_choice_that_is_gone(in_start_form, tallyfy, tmp_path):
                    {'rooms': {'value': '["Kitchen", "Cellar"]', 'array_value': ['Kitchen', 'Cellar']}})
     assert (cards['successful'], cards['failed']) == (0, 1)
     assert ['Rooms: Cellar' in error for error in cards['errors']] == [True]
+
+
+PICKED = {'Clean': {'id': 1, 'text': 'Clean', 'selected': True}}
+DUSTY = 'Response r1: Tallyfy has no place for this answer. Kitchen: Dusty'
+PLAN = 'https://api.typeform.com/forms/f1/responses/r1/fields/q1/files/plan.pdf'
+
+
+@pytest.mark.parametrize('kind, several, answer, value, error', [
+    ('multiple_choice', False, {'type': 'choice', 'choice': {'id': 'c2', 'ref': 'x', 'label': 'Dirty'}}, 'Dirty', None),
+    ('multiple_choice', False, {'type': 'choice', 'choice': {'other': 'Dusty'}}, None, DUSTY),
+    ('multiple_choice', False, {'type': 'choice', 'choice': {'id': 'c3', 'label': 'Gone'}}, 'no process', 'Kitchen: Gone'),
+    ('dropdown', False, {'type': 'choice', 'choice': {'id': 'c3', 'label': 'Gone'}}, 'no process', 'Kitchen: Gone'),
+    ('multiple_choice', True, {'type': 'choices', 'choices': {'labels': ['Clean'], 'other': 'Dusty'}}, [PICKED['Clean']], DUSTY),
+    ('multiple_choice', True, {'type': 'choices', 'choices': {'other': 'Dusty'}}, None, DUSTY),
+    ('multiple_choice', True, {'type': 'choices', 'choices': {'labels': ['Clean', 'Gone']}}, 'no process', 'Kitchen: Gone'),
+    ('yes_no', False, {'type': 'boolean', 'boolean': True}, 'Yes', None),
+    ('yes_no', False, {'type': 'boolean', 'boolean': False}, 'No', None),
+    ('legal', False, {'type': 'boolean', 'boolean': True}, 'I Accept', None),
+    ('legal', False, {'type': 'boolean', 'boolean': False}, 'I Decline', None),
+    ('file_upload', False, {'type': 'file_url', 'file_url': PLAN},
+     [{'filename': 'plan.pdf', 'source': 'url', 'subject': {}, 'uploaded_from': '', 'url': PLAN}], None),
+])
+def test_typeform_with_each_kind_of_answer(kind, several, answer, value, error, tallyfy, tmp_path):
+    properties = {'allow_multiple_selection': several, 'allow_other_choice': True, 'choices': [{'label': 'Clean'}, {'label': 'Dirty'}]}
+    question = {'id': 'q1', 'type': kind, 'title': 'Kitchen', 'properties': properties if kind in ('multiple_choice', 'dropdown') else {}}
+    run = typeform(tallyfy, tmp_path, [question], [{**answer, 'field': {'id': 'q1', 'type': kind, 'ref': 'x'}}])
+    assert started(tallyfy) == ([] if value == 'no process' else [{'f0': value} if value else None])
+    errors = newest_report(tmp_path)['errors']
+    assert [error in given and given.startswith('Response r1: ') for given in errors] == ([True] if error else [])
+    assert run.returncode == (1 if error else 0)
+
+
+def test_typeform_says_how_many_responses_it_leaves(tallyfy, tmp_path):
+    answer = {'type': 'text', 'text': 'Zoe', 'field': {'id': 'q1', 'type': 'short_text'}}
+    run = typeform(tallyfy, tmp_path, [{'id': 'q1', 'type': 'short_text', 'title': 'Name'}], [answer], total_items=300)
+    report = newest_report(tmp_path)
+    assert (report['statistics']['responses_migrated'], report['statistics']['responses_not_migrated']) == (1, 299)
+    assert report['errors'] == ['Contact: 299 more responses are not migrated. A run takes 1 of a form (MAX_RESPONSES_PER_FORM).']
+    assert (report['status'], run.returncode) == ('completed_with_errors', 1)
+    assert run.stdout.strip().splitlines()[-1] == 'Responses Not Migrated: 299'
