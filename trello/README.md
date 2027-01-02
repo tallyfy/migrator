@@ -692,7 +692,7 @@ export LOG_LEVEL=DEBUG
 
 ### Credential Handling
 - API key and token in environment only
-- No credentials in logs or code
+- No credentials in logs or code. An older version wrote the key and the token into `logs/` and onto the screen when a request failed, so delete the old files there. Make a new token if somebody else could read them
 - Token expiration handling
 - Secure storage practices
 

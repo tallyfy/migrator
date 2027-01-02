@@ -87,8 +87,9 @@ class JotFormProductionClient:
             self.base_url = self.BASE_URL
         
         self.session = requests.Session()
-        self.session.params = {'apiKey': self.api_key}
         self.session.headers.update({
+            # Not in the address, because the text of each error has the address in it, and so has the log.
+            'APIKEY': self.api_key,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
         })
@@ -146,11 +147,6 @@ class JotFormProductionClient:
         self._check_rate_limit()
         
         url = f"{self.base_url}{endpoint}"
-        
-        # Merge params with API key
-        if params is None:
-            params = {}
-        params['apiKey'] = self.api_key
         
         try:
             response = self.session.request(
