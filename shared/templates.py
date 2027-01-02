@@ -10,6 +10,7 @@ Create a template in Tallyfy.
 
 import json
 import logging
+import re
 import time
 from typing import Any, Dict, Iterator, List, Tuple
 
@@ -42,9 +43,14 @@ BOOKKEEPING = NOTES | {
     'id', 'order', 'position', 'external_ref', 'external_source', 'external_type', 'is_template', 'version', 'created_at',
     'updated_at', 'created_by', 'organization_id', 'migrated_at', 'bpmn_ref', 'bpmn_source',
 }
-# The headers and the secret of a webhook can open somebody's account, and the log is no place for them.
-SECRETS = ('headers', 'secret', 'password', 'token')
+# What such a key holds can open somebody's account, and the log is no place for it. An "author" is no secret.
+SECRET = re.compile(
+    r'secret|token(?!i[sz])|pass(w|phrase|code)|\bpass\b|pwd|credential|header|auth(?!or(?!i[sz]))|bearer|cookie|hmac|'
+    r'signature\b|(api|access|private|signing|shared|subscription|encryption)[ _-]?key', re.I)
+# A key and its value inside a text, such as "auth": "x" in the body of a webhook, or auth=x.
+PAIR = re.compile(r'("[^"]*"\s*:\s*|[\w-]+=)("(?:[^"\\]|\\.)*"|[^\s&"{\[]+)')
 NOT_SHOWN = 'It is not shown here, because it can hold a password.'
+REST_NOT_SHOWN = ' (The rest is not shown here, because it can hold a password.)'
 # What a transformer writes when the source says nothing about it.
 UNSAID = ('process_owner', 'assigned_member', 'always_visible', 'active')
 # Everybody can do this in Tallyfy, so it is only worth a word when the source forbids it.
@@ -53,6 +59,8 @@ ALWAYS_ON = frozenset({
     'allow_decimals', 'allow_add_rows', 'allow_delete_rows', 'is_required', 'sequential', 'show_in_summary',
     'notify_on_complete',
 })
+# Only the source says this, so it is worth a word in both cases.
+SWITCHES = ('value', 'active', 'is_active', 'enabled')
 # Where the number 0 says something, and isn't only what a transformer writes.
 LIMITS = ('default_value', 'value', 'min', 'max', 'min_value', 'max_value')
 
@@ -185,24 +193,40 @@ def _rest_of_field(field: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     return body['label'], rest
 
 
-def _content(value: Any, inside: bool = False) -> Any:
-    """The value without its empty parts, and without what only the migrator needs.
+def _content(value: Any, inside: bool = False, by_label: bool = False) -> Any:
+    """The value without its empty parts, without secrets, and without what only the migrator needs.
 
     ``inside`` is true for what stands inside a part of a template, a step or a field.
+    ``by_label`` is true when the keys are the labels of options or columns.
     """
     if isinstance(value, dict):
-        kept = {key: _content(part, True) for key, part in value.items() if key not in (NOTES if inside else BOOKKEEPING)}
+        kept = {
+            key: _content(part, True, key in ('more_about_options', 'more_about_columns'))
+            for key, part in value.items() if key not in (NOTES if inside else BOOKKEEPING)}
+        # A webhook can also have a list of names with their values.
+        name = ' '.join(str(part) for key, part in value.items() if str(key).lower() in ('name', 'key'))
         return {
-            key: NOT_SHOWN if key in SECRETS else part
+            key: NOT_SHOWN if not by_label and SECRET.search(name if str(key).lower() == 'value' else str(key)) else part
             for key, part in kept.items() if _says_something(key, part, inside)}
     if isinstance(value, (list, tuple)):
         return [part for part in (_content(part, True) for part in value) if part not in (None, '', [], {})]
-    return None if value in UNSAID else value
+    if isinstance(value, str):
+        return None if value in UNSAID else _without_password(value)
+    return value
+
+
+def _without_password(text: str) -> str:
+    """The text without what can be a secret. An address alone keeps only its place and its path."""
+    shown = re.sub(r'(?<=://)[^\s/?#]*@', '', text)
+    if re.fullmatch(r'\s*\w+://\S+\s*', shown):
+        shown = shown.split('?')[0]
+    shown = PAIR.sub(lambda pair: pair[1] + '...' if SECRET.search(pair[1]) else pair[0], shown)
+    return shown if shown == text else shown + REST_NOT_SHOWN
 
 
 def _says_something(key: str, part: Any, inside: bool) -> bool:
-    if part is False:
-        return key == 'value' or key in ALWAYS_ON
+    if isinstance(part, bool):
+        return str(key).lower() in SWITCHES or part != (key in ALWAYS_ON)
     if part == 0:
         return inside or key in LIMITS
-    return key not in ALWAYS_ON and bool(part)
+    return bool(part)

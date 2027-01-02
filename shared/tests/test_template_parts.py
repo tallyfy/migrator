@@ -24,7 +24,7 @@ from test_incomplete_templates import SWITCHES, in_report
 from test_missing_members import INSIDE, REPO_ROOT, posted, start, tallyfy  # noqa: F401
 from test_tallyfy_queries import MEMBER_VENDORS, REPORT_VENDORS, build_client
 from shared.capture_shapes import read_capture
-from shared.templates import NOT_SHOWN, WAS_PUBLIC, left_out, step_body
+from shared.templates import NOT_SHOWN, REST_NOT_SHOWN, WAS_PUBLIC, left_out, step_body
 
 # Seven migrators have one and the same transformer.
 TEMPLATE = {'id': 't1', 'name': '~1 title~', 'description': '~about~', 'steps': [
@@ -345,6 +345,68 @@ def test_only_what_somebody_misses_is_named(caplog):
     # A run that stops midway has no report.
     assert [json.loads(record.message[len('Left out: '):]) for record in caplog.records if 'Left out' in record.message] == named
     assert 'hush' not in caplog.text
+
+
+@pytest.mark.parametrize('key, shown', [
+    *((key, False) for key in (
+        'Secret', 'apiKey', 'API_KEY', 'X-Api-Key', 'access_key', 'privateKey', 'signing_key', 'auth', 'Authorization', 'authorisation',
+        'oauth2', 'credentials', 'access_token', 'tokens', 'clientSecret', 'customHeaders', 'user_password', 'passphrase', 'pass', 'pwd',
+        'Bearer', 'cookies', 'X-Signature', 'hmac', 'sharedKey', 'Subscription-Key')),
+    *((key, True) for key in ('keyword', 'author', 'authority', 'key', 'keyboard', 'tokenize', 'username', 'passed', 'bypass', 'signature_type'))])
+def test_a_key_that_sounds_like_a_secret_is_named_without_its_value(key, shown, caplog):
+    hook = {'url': 'https://example.com/hook', key: 'hush'}
+    named, = left_out({'name': 'Onboarding'}, [{'name': 'Call', 'webhook': hook, 'integrations': [{'config': {key: ['hush']}}]}])
+    assert named['parts'] == {
+        'webhook': {'url': 'https://example.com/hook', key: 'hush' if shown else NOT_SHOWN},
+        'integrations': [{'config': {key: ['hush'] if shown else NOT_SHOWN}}]}
+    assert ('hush' in caplog.text) is shown
+
+
+@pytest.mark.parametrize('pair, shown', [
+    ({'name': 'Authorization', 'value': 'hush'}, {'name': 'Authorization', 'value': NOT_SHOWN}),
+    ({'Key': 'api_key', 'Value': 'hush'}, {'Key': 'api_key', 'Value': NOT_SHOWN}),
+    ({'name': 'City', 'value': 'Rome'}, {'name': 'City', 'value': 'Rome'}),
+    ({'field': 'Token', 'value': 'Rome'}, {'field': 'Token', 'value': 'Rome'}),
+])
+def test_the_value_of_a_name_that_sounds_like_a_secret(pair, shown):
+    named, = left_out({'name': 'Onboarding', 'webhooks': [{'parameters': [pair]}]}, [])
+    assert named['parts'] == {'webhooks': [{'parameters': [shown]}]}
+
+
+@pytest.mark.parametrize('address, shown', [
+    ('https://example.com/hook', 'https://example.com/hook'),
+    ('https://example.com/hook?token=hush', 'https://example.com/hook' + REST_NOT_SHOWN),
+    ('https://zoe:hush@example.com:8080/hook', 'https://example.com:8080/hook' + REST_NOT_SHOWN),
+    ('https://hush@example.com?mail=zoe@example.com', 'https://example.com' + REST_NOT_SHOWN),
+    ('https://example.com/@zoe', 'https://example.com/@zoe'),
+    ('https://example.com/hook#access_token=hush', 'https://example.com/hook#access_token=...' + REST_NOT_SHOWN),
+    ('example.com/hook?token=hush', 'example.com/hook?token=...' + REST_NOT_SHOWN),
+    # In a text, the address is for a person who reads it.
+    ('Watch https://example.com/video?v=7 first.', 'Watch https://example.com/video?v=7 first.'),
+    ('Send it to https://zoe:hush@example.com/hook now.', 'Send it to https://example.com/hook now.' + REST_NOT_SHOWN),
+    ('Mail zoe@example.com?', 'Mail zoe@example.com?'),
+    ('Get https://example.com/list?page=2&api_key=hush&all=1 first.', 'Get https://example.com/list?page=2&api_key=...&all=1 first.' + REST_NOT_SHOWN),
+    ('{"auth": "hush \\"hush", "author" : "Zoe", "Token":"hush"}', '{"auth": ..., "author" : "Zoe", "Token":...}' + REST_NOT_SHOWN),
+    ('{"auth": {"user": "zoe", "pass": "hush"}}', '{"auth": {"user": "zoe", "pass": ...}}' + REST_NOT_SHOWN),
+])
+def test_a_text_is_named_without_its_password(address, shown, caplog):
+    named, = left_out({'name': 'Onboarding', 'webhooks': [{'text': address}]}, [])
+    assert named['parts'] == {'webhooks': [{'text': shown}]}
+    assert 'hush' not in caplog.text
+
+
+@pytest.mark.parametrize('part', [{'active': False}, {'Active': False}, {'is_active': True}, {'enabled': False}, {'value': False}])
+def test_a_switch_is_named_when_it_is_off_too(part):
+    named, = left_out({'name': 'Onboarding', 'webhooks': [{'url': 'https://example.com/hook', 'is_hidden': False, **part}]}, [])
+    assert named['parts'] == {'webhooks': [{'url': 'https://example.com/hook', **part}]}
+
+
+def test_the_label_of_an_option_or_a_column_is_no_secret():
+    named, = left_out({'name': 'Onboarding'}, [], [
+        {'label': 'State', 'type': 'select', 'options': [{'id': 1, 'label': 'Authorized', 'color': 'green'}]}])
+    assert named['parts'] == {'more_about_options': {'Authorized': {'color': 'green'}}}
+    named, = left_out({'name': 'Onboarding'}, [], [{'label': 'Keys', 'type': 'table', 'columns': [{'name': 'Token', 'type': 'date'}]}])
+    assert named['parts'] == {'more_about_columns': {'Token': {'type': 'date'}}}
 
 
 @pytest.mark.parametrize('title, kind, fields, label, help_text', [

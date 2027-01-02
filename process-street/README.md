@@ -123,7 +123,7 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 ### Parts that don't reach Tallyfy
 
-Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the due date and the approval settings of a task, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. It says that a webhook has a secret or headers, and doesn't show them. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the due date and the approval settings of a task, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. Neither shows the headers of a webhook, a part that is called a token or a password, or what comes after the question mark in an address. They do show the address of a webhook, and with some services nobody needs more than that to use it. So keep both files to yourself. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
 The template of a public workflow is not public. In Tallyfy, everybody on the internet can read a public template. The list names it, and you can make it public yourself.
 
