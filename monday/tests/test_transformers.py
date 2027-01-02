@@ -101,6 +101,14 @@ class TestFieldTransformer(unittest.TestCase):
         self.assertTrue(result.get('readonly'))
         self.assertIn('Calculated', result['description'])
     
+    def test_a_column_without_a_description(self):
+        """monday gives null for it."""
+        for given, text in ((None, ''), ('When', 'When')):
+            column = {'id': 'c1', 'title': 'Order', 'description': given}
+            fields = [self.transformer.transform_column({**column, 'type': kind}) for kind in ('timeline', 'formula', 'dependency')]
+            self.assertEqual([field['description'] for field in [*fields, self.transformer.create_timeline_end_field(column)]], [
+                f'{text} (Timeline: Start date)', f'Calculated: {text}', f'Dependencies: {text}', f'{text} (Timeline: End date)'])
+
     def test_a_long_text_has_room_for_it(self):
         """A short text takes 200 characters in Tallyfy."""
         self.assertEqual(self.transformer.transform_column({'id': 'c1', 'title': 'Notes', 'type': 'long_text'})['type'], 'textarea')

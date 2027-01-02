@@ -13,12 +13,13 @@ from datetime import datetime
 from typing import Dict, Any, List, Optional
 import time
 
+from dotenv import load_dotenv
+
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.api.typeform_client import TypeformClient
 from src.api.tallyfy_client import TallyfyClient
-from src.api.ai_client import AIClient
 from src.transformers.field_transformer import FieldTransformer
 from src.transformers.template_transformer import TemplateTransformer
 from src.transformers.instance_transformer import InstanceTransformer
@@ -31,6 +32,7 @@ from src.utils.logger_config import setup_logger
 # The repo root holds the shared package; the sys.path line above only adds the
 # typeform vendor root, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from shared.keys import trim_keys
 from shared.kickoff_fields import KickoffFieldCache, KickoffFieldError
 from shared.missing_members import add_invite_switch, dry_run_is_set, one_per_person
 from shared.tallyfy_queries import refusal_reason
@@ -54,18 +56,10 @@ class TypeformMigrator:
             organization=config['tallyfy_org_id']
         )
         
-        # Initialize AI client (optional)
-        self.ai_client = None
-        if config.get('anthropic_api_key'):
-            self.ai_client = AIClient(config['anthropic_api_key'])
-        
         # Initialize transformers
-        self.field_transformer = FieldTransformer(self.ai_client)
-        self.template_transformer = TemplateTransformer(
-            self.field_transformer,
-            self.ai_client
-        )
-        self.instance_transformer = InstanceTransformer(self.ai_client)
+        self.field_transformer = FieldTransformer()
+        self.template_transformer = TemplateTransformer(self.field_transformer)
+        self.instance_transformer = InstanceTransformer()
 
         # Kick-off field definitions per template, fetched once and reused. The
         # launch payload must be keyed by each field's timeline_id, which only
@@ -103,7 +97,6 @@ class TypeformMigrator:
         logger.info("="*50)
         logger.info("Starting Typeform to Tallyfy Migration")
         logger.info(f"Mode: {'DRY RUN' if self.dry_run else 'LIVE'}")
-        logger.info(f"AI Enhancement: {'ENABLED' if self.ai_client else 'DISABLED'}")
         logger.info("="*50)
         
         try:
@@ -460,7 +453,7 @@ class TypeformMigrator:
 
                 # Create a process for each response
                 for idx, response in enumerate(response_items):
-                    response_id = response.get('response_id', f"response_{idx}")
+                    response_id = response.get('response_id') or f"response_{idx}"
                     try:
                         process = self.instance_transformer.transform(response, blueprint_id, questions, kickoff_fields)
                         for answer in process['unplaced']:
@@ -569,8 +562,7 @@ class TypeformMigrator:
             'incomplete_templates': self.tallyfy.incomplete_templates,
             'left_out': self.left_out,
             'validation': validation_results,
-            'errors': self.stats['errors'],
-            'ai_enhanced': bool(self.ai_client)
+            'errors': self.stats['errors']
         }
         
         # Save report
@@ -585,6 +577,8 @@ class TypeformMigrator:
 
 def main():
     """Main entry point"""
+    load_dotenv()
+    trim_keys()
     parser = argparse.ArgumentParser(description='Typeform to Tallyfy migration')
     parser.add_argument('--dry-run', action='store_true', help='Preview without changing anything in Tallyfy')
     add_invite_switch(parser)
@@ -595,7 +589,6 @@ def main():
         'typeform_api_key': os.getenv('TYPEFORM_API_KEY'),
         'tallyfy_api_key': os.getenv('TALLYFY_API_KEY'),
         'tallyfy_org_id': os.getenv('TALLYFY_ORG_ID'),
-        'anthropic_api_key': os.getenv('ANTHROPIC_API_KEY'),
         'dry_run': args.dry_run or dry_run_is_set(),
         'invite_missing_members': args.invite_missing_members,
         'max_responses_per_form': int(os.getenv('MAX_RESPONSES_PER_FORM', '50'))

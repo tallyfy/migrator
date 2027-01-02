@@ -110,13 +110,11 @@ def configure_module_loggers():
     # Reduce verbosity of external libraries
     logging.getLogger('urllib3').setLevel(logging.WARNING)
     logging.getLogger('requests').setLevel(logging.WARNING)
-    logging.getLogger('anthropic').setLevel(logging.WARNING)
     
     # Set specific levels for migration modules
     module_configs = {
         'src.api.typeform_client': logging.DEBUG,
         'api.tallyfy_client': logging.DEBUG,
-        'api.ai_client': logging.INFO,
         'transformers.field_transformer': logging.INFO,
         'transformers.template_transformer': logging.INFO,
         'transformers.instance_transformer': logging.INFO,

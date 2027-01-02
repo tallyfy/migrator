@@ -107,7 +107,7 @@ class FieldTransformer:
         tallyfy_field = {
             'name': column_title,
             'type': tallyfy_type,
-            'description': column.get('description', ''),
+            'description': column.get('description') or '',  # monday gives null without one
             'required': settings.get('is_required', False),
             'alias': f"monday_{column_id}",
             'metadata': {
@@ -404,7 +404,7 @@ class FieldTransformer:
         """
         end_field = self.transform_column(column)
         end_field['name'] = f"{column.get('title', 'Timeline')} - End Date"
-        end_field['description'] = f"{column.get('description', '')} (Timeline: End date)"
+        end_field['description'] = f"{column.get('description') or ''} (Timeline: End date)"
         end_field['alias'] = f"monday_{column.get('id', '')}_end"
         
         return end_field

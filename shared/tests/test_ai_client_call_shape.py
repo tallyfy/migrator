@@ -183,8 +183,8 @@ def _assert_wire_shape(vendor, kwargs):
 
 def test_discovery_found_every_vendor():
     # A sweep that discovers nothing passes every assertion made about it.
-    # Six since eleven vendors removed an AI client nothing called (#23).
-    assert len(AI_CLIENTS) >= 6, f'found only {len(AI_CLIENTS)} ai_client.py files'
+    # These five are left since twelve vendors removed their AI client (#23, #47).
+    assert {'bpmn', 'pipefy', 'process-street', 'rocketlane', 'surveymonkey'} <= {*VENDORS}
 
 
 def test_every_messages_create_call_in_every_client_has_the_new_shape():
@@ -224,8 +224,8 @@ def test_every_messages_create_call_in_every_client_has_the_new_shape():
                 assert node.value == MODEL, (
                     f'{os.path.relpath(path, REPO_ROOT)}:{node.lineno} names {node.value!r}'
                 )
-    # 5 clients with one call plus bpmn with five.
-    assert total >= 10, f'found only {total} messages.create calls'
+    # 4 clients with one call plus bpmn with five.
+    assert total >= 9, f'found only {total} messages.create calls'
 
 
 @pytest.mark.parametrize('vendor', VENDORS)
@@ -441,5 +441,5 @@ def test_no_claude_call_in_the_repo_sends_sampling_or_reads_the_first_block():
                     and node.value.attr == 'content'
                     and isinstance(node.slice, ast.Constant) and node.slice.value == 0):
                 raise AssertionError(f'{where}:{node.lineno} reads the first content block')
-    # 6 ai_client.py files plus bpmn/src/migration_assistant.py.
-    assert files_with_calls >= 7, f'found only {files_with_calls} files calling messages.create'
+    # 5 ai_client.py files plus bpmn/src/migration_assistant.py.
+    assert files_with_calls >= 6, f'found only {files_with_calls} files calling messages.create'

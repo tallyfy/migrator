@@ -824,8 +824,8 @@ class MondayMigrator:
 def main():
     """CLI entry point."""
     parser = argparse.ArgumentParser(description='Migrate Monday.com to Tallyfy')
-    parser.add_argument('--api-token', required=True, help='Monday.com API token')
-    parser.add_argument('--tallyfy-key', required=True, help='Tallyfy API key')
+    parser.add_argument('--api-token', type=str.strip, required=True, help='Monday.com API token')
+    parser.add_argument('--tallyfy-key', type=str.strip, required=True, help='Tallyfy API key')
     parser.add_argument('--tallyfy-org', required=True, help='Tallyfy organization')
     parser.add_argument('--workspace-ids', nargs='+', help='Specific workspace IDs to migrate')
     parser.add_argument('--board-ids', nargs='+', help='Specific board IDs to migrate')

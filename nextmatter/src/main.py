@@ -28,6 +28,7 @@ from utils.checkpoint_manager import CheckpointManager
 from utils.validator import MigrationValidator
 from utils.error_handler import ErrorHandler
 from utils.logger_config import setup_logging
+from shared.keys import trim_keys
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ class NextMatterMigrationOrchestrator:
         """Initialize the migration orchestrator"""
         # Load environment variables
         load_dotenv()
+        trim_keys()
         
         # Setup logging
         setup_logging()

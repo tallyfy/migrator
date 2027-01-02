@@ -77,7 +77,7 @@ cp .env.example .env
 
 ```env
 # Wrike API Configuration
-WRIKE_API_TOKEN=your_permanent_token_here
+WRIKE_API_KEY=your_permanent_token_here
 WRIKE_ACCOUNT_ID=optional_account_id  # Will auto-detect if not provided
 
 # Tallyfy API Configuration

@@ -177,8 +177,7 @@ class UserTransformer:
         
         for response in responses:
             # Check hidden fields for email
-            hidden = response.get('hidden', {})
-            metadata = response.get('metadata', {})
+            hidden = response.get('hidden') or {}
             
             email = None
             name = None
@@ -196,7 +195,7 @@ class UserTransformer:
                 name = hidden['user_name']
             
             # Also check answers for email fields
-            for answer in response.get('answers', []):
+            for answer in response.get('answers') or []:
                 if answer.get('type') == 'email' and answer.get('email'):
                     if not email:
                         email = answer['email']

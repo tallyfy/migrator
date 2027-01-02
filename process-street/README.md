@@ -123,7 +123,7 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 
 ### Parts that don't reach Tallyfy
 
-Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the due date and the approval settings of a task, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. Neither shows the headers of a webhook, a part that is called a token or a password, or what comes after the question mark in an address. They do show the address of a webhook, and with some services nobody needs more than that to use it. So keep both files to yourself. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
+Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the due date and the approval settings of a task, and the default value of a field. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. Neither shows the headers of a webhook, a part that is called a token or a password, or what comes after the question mark in the address of a webhook. They do show the rest of that address, and with some services nobody needs more than that to use it. So keep both files to yourself. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
 
 The template of a public workflow is not public. In Tallyfy, everybody on the internet can read a public template. The list names it, and you can make it public yourself.
 
@@ -269,7 +269,7 @@ The migration runs in sequential phases:
 
 1. **API Quotas**: Process Street API requires Enterprise plan
 2. **Rate Limits**: Automatic handling with backoff
-3. **Large Files**: Files > 100MB need S3 or external storage
+3. **Files**: Not done yet ([#30](https://github.com/tallyfy/migrator/issues/30))
 4. **Bulk Operations**: Limited to 20 items per batch
 5. **Historical Data**: Only migrates current state, not full history
 
@@ -612,60 +612,6 @@ def process_large_workflow(workflow_id):
         # Clear memory
         del tasks
         gc.collect()
-```
-
-### Known Performance Issues & Solutions
-
-#### 1. Data Set Fields (Major bottleneck)
-```python
-# Problem: Data sets can have 10,000+ records
-# Solution: Export to CSV, migrate separately
-def handle_data_set(dataset_id):
-    # Export to CSV instead of API
-    export_url = f"/datasets/{dataset_id}/export"
-    csv_file = self.ps_client.export_dataset(export_url)
-    
-    # Upload to Tallyfy as attachment
-    return self.tallyfy_client.upload_file(csv_file, 
-        description="Migrated dataset - requires manual import")
-```
-
-#### 2. Conditional Logic Performance
-```python
-# Problem: Complex conditionals with 10+ rules slow down migration
-# Solution: Batch evaluate and cache results
-def evaluate_conditionals_batch(workflow):
-    """Pre-evaluate all conditionals for better performance"""
-    
-    conditional_cache = {}
-    
-    for task in workflow['tasks']:
-        if task.get('conditions'):
-            # Cache evaluation results
-            key = hash(json.dumps(task['conditions']))
-            if key not in conditional_cache:
-                conditional_cache[key] = self.evaluate_conditions(task['conditions'])
-    
-    return conditional_cache
-```
-
-#### 3. File Attachment Handling
-```python
-# Optimized file transfer
-def migrate_attachments(checklist_id):
-    """Stream large files directly between APIs"""
-    
-    attachments = self.ps_client.get_attachments(checklist_id)
-    
-    for attachment in attachments:
-        if attachment['size'] > 100_000_000:  # 100MB
-            # Use S3 presigned URLs for large files
-            presigned_url = self.get_s3_url(attachment)
-            self.tallyfy_client.import_from_url(presigned_url)
-        else:
-            # Direct stream for smaller files
-            with self.ps_client.stream_file(attachment['id']) as stream:
-                self.tallyfy_client.upload_stream(stream, attachment['name'])
 ```
 
 ## Post-Migration Tasks

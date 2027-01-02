@@ -53,6 +53,23 @@ def test_typeform_with_a_group_and_a_matrix(group, question, answered, prerun, t
     assert ['"Your address"' in error for error in newest_report(tmp_path)['errors']] == ([] if prerun else [True])
 
 
+@pytest.mark.parametrize('inside, prerun', [
+    ([{'id': 'q1', 'type': 'short_text', 'title': 'First name', 'validations': {'required': False}},
+      {'id': 'q2', 'type': 'email', 'title': 'Email', 'validations': {'required': True}}], {'f0': 'Zoe', 'f1': 'zoe@example.com'}),
+    ([], {'f0': 'Zoe'}),
+])
+def test_typeform_with_a_contact_question(inside, prerun, tallyfy, tmp_path):
+    """An answer names the question inside. Without any inside, the contact question is a field of its own."""
+    answers = [{'type': 'text', 'text': 'Zoe', 'field': {'id': 'q1' if inside else 'c1', 'type': 'short_text'}},
+               {'type': 'email', 'email': 'zoe@example.com', 'field': {'id': 'q2', 'type': 'email'}}][:len(prerun)]
+    typeform(tallyfy, tmp_path, [
+        {'id': 'c1', 'type': 'contact_info', 'title': 'About you', 'validations': {'required': True}, 'properties': {'fields': inside}}], answers)
+    assert (started(tallyfy), newest_report(tmp_path)['errors']) == ([prerun], [])
+    template, = posted(tallyfy, f'{INSIDE}/checklists')
+    assert [(field['label'], field['required'], 'About you' in field.get('guidance', '')) for field in template['prerun']] == (
+        [(field['title'], field['validations']['required'], True) for field in inside] or [('About you', True, False)])
+
+
 def pipefy(tallyfy, folder, start_form, phase, answers):
     """Runs pipefy with one card. The answers are the value or the values of each field."""
     pipe = {'id': 'p1', 'name': 'Sales', 'start_form_fields': start_form, 'phases': [{'id': 'h1', 'name': 'Open', 'fields': phase}]}
@@ -150,6 +167,21 @@ def test_typeform_with_each_kind_of_answer(kind, several, answer, value, error, 
     assert run.returncode == (1 if error else 0)
 
 
+@pytest.mark.parametrize('empty', [
+    {'answers': None}, {'hidden': None}, {'hidden': {'email': None, 'name': None}}, {'metadata': None}, {'response_id': None}, {'response_id': None, 'token': 'k1'},
+    dict.fromkeys(['calculated', 'variables', 'landed_at', 'submitted_at', 'completed', 'token']),
+], ids=lambda empty: '-'.join(empty))
+def test_typeform_with_null_in_a_response(empty, tallyfy, tmp_path):
+    """It stops neither the run nor the response after it."""
+    response = {'response_id': 'r2', 'answers': [{'type': 'text', 'text': 'Zoe', 'field': {'id': 'q1', 'type': 'short_text'}}]}
+    first = {**response, 'response_id': 'r1', **empty}
+    run = typeform(tallyfy, tmp_path, [{'id': 'q1', 'type': 'short_text', 'title': 'Name'}], None, total_items=2, items=[first, response])
+    assert started(tallyfy) == [None if 'answers' in empty else {'f0': 'Zoe'}, {'f0': 'Zoe'}]
+    names = [f"Response from Anonymous - {number or ''}".strip() for number in (first['response_id'] or first.get('token'), 'r2')]
+    assert [process['name'] for process in posted(tallyfy, f'{INSIDE}/runs')] == names
+    assert (newest_report(tmp_path)['errors'], run.returncode) == ([], 0)
+
+
 def test_typeform_with_an_answer_to_a_question_that_is_gone(tallyfy, tmp_path):
     answers = [{'type': 'text', 'text': 'Zoe', 'field': {'id': 'q1', 'type': 'short_text'}},
                {'type': 'choice', 'choice': {'other': 'Dusty'}, 'field': {'id': 'q9', 'type': 'multiple_choice'}}]
@@ -242,6 +274,7 @@ GOOD, BAD, DROPDOWN = {'choice_id': '5001'}, {'choice_id': '5002'}, {'id': 5002,
     ('single_choice', 'vertical', {'other': OTHER}, [WROTE], 'Other', True),
     ('single_choice', 'vertical', {'other': COMMENT}, [BAD, WROTE], 'Bad', True),
     ('single_choice', 'vertical', {'other': [COMMENT]}, [WROTE], None, True),
+    ('single_choice', 'vertical', {'other': [OTHER]}, [WROTE], 'Other', True),
     ('single_choice', 'menu', {}, [BAD], DROPDOWN, False),
     ('single_choice', 'menu', {'other': COMMENT}, [BAD, WROTE], DROPDOWN, True),
     ('multiple_choice', 'vertical', {}, [GOOD], [{'id': 5001, 'text': 'Good', 'selected': True}], False),
@@ -296,4 +329,5 @@ def test_surveymonkey_reads_all_pages(settings, names, left, tallyfy, tmp_path):
     report = newest_report(tmp_path)
     assert report['statistics']['responses_not_migrated'] == left
     assert report['errors'] == ([f'Contact: {left} more responses are not migrated. A run takes 2 of a survey.'] if left else [])
+    assert f"(max {settings.get('MAX_RESPONSES_PER_SURVEY', 'all')} per survey)" in run.stdout + run.stderr
     assert run.stdout.strip().splitlines()[-1] == f'Responses Not Migrated: {left}'

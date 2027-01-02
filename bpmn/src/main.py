@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Dict, List, Any, Optional
 from datetime import datetime, timezone
 
+from dotenv import load_dotenv
+
 # Add src to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -25,6 +27,7 @@ from utils.checkpoint_manager import CheckpointManager
 from utils.progress_tracker import ProgressTracker
 from utils.validator import Validator
 from utils.logger_config import setup_logging
+from shared.keys import trim_keys
 
 logger = logging.getLogger(__name__)
 
@@ -333,6 +336,8 @@ class BPMNMigrationOrchestrator:
 
 def main():
     """Main entry point"""
+    load_dotenv()
+    trim_keys()
     
     parser = argparse.ArgumentParser(
         description='Migrate BPMN 2.0 diagrams to Tallyfy templates'

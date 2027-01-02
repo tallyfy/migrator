@@ -115,7 +115,7 @@ BATCH_SIZES = {
 | **Asana** | Medium | Hybrid views, dependencies | Mix AI and rules |
 | **Process Street** | Medium | Conditional logic | AI for complex conditions |
 | **ClickUp** | Medium | Deep hierarchy | Rules-based flattening |
-| **Typeform** | Low | Logic jumps | AI for multi-page forms |
+| **Typeform** | Low | Logic jumps | Fixed rules split a long form |
 | **Google Forms** | Low | Simple structure | Mostly deterministic |
 
 ## ⚠️ Common Pitfalls & Solutions

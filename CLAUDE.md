@@ -199,7 +199,7 @@ for that response or card, and an entry under `errors`.
 
 Each answer of a response, and each field value of a card, is in the process or in the report.
 In neither yet (#30): hidden fields, variables, the score, the time and the contact data of a
-response, and the comments, files, description, assignees, due date and labels of a card.
+response, and the phase, comments, files, description, assignees, due date and labels of a card.
 
 A choice that the field doesn't have raises under `strict=True` (`lost_choices()`). Only its text
 counts, without the spaces at both ends. Never look for a choice by the id of an option: most of
@@ -345,6 +345,14 @@ drives the two live migration paths end to end.
 from the organization's name. `shared/organization_id.py` checks the setting and says where
 a person finds the id.
 
+**Clean each key before it goes into a request.** `requests` refuses a key with a space or a
+line break at an end, and the text of that error has the key in it. A `src/main.py` that
+reads its keys from the environment calls `trim_keys()` from `shared/keys.py` for that, after
+it has loaded the `.env`. asana and monday clean the switches that take a key. kissflow
+cleans the keys in its settings file, and names one that is missing. A key goes into a header
+and never into the address, because the log has the address of each request that fails.
+`shared/tests/test_keys_not_in_the_log.py` checks both.
+
 **Read a list, a count or a member through `shared/tallyfy_queries.py`.** Its three helpers
 use `POST /organizations/{org}/{users|checklists|runs}/query`:
 
@@ -372,8 +380,9 @@ Each `migrate.sh` of these migrators reads both switches with `shared/switches.s
 invitation switch counts only when it is typed. A dry run counts when `--dry-run` is typed,
 or when `DRY_RUN` is `true`, `1` or `yes` in the environment or in the `.env`. One of these
 is enough, and nothing turns it off again. `DRY_RUN` in the environment counts as well when
-you start python directly. There only pipefy, process-street and rocketlane read the `.env`,
-and the environment wins over it, also when `DRY_RUN` is `false` or empty there.
+you start python directly. There only pipefy, process-street, rocketlane, surveymonkey and
+typeform read the `.env`, and the environment wins over it, also when `DRY_RUN` is `false` or
+empty there.
 
 The API's roles for a member are `admin`, `standard` and `light`. Hand on the source's own
 role, and add a new one to `ROLES` in the helper. Only an administrator of the whole source
@@ -467,7 +476,8 @@ Every migrator MUST include AI augmentation capabilities:
 **Not true of every migrator since 2026-09-24 (issue #23).** asana, basecamp, clickup,
 cognito-forms, google-forms, jotform, kissflow, monday, nextmatter, trello and wrike ship
 no AI client. Theirs were one file copied eleven times, and nothing in their migration
-code called it, so it was removed and each README says so with the evidence. An AI
+code called it, so it was removed and each README says so with the evidence. typeform ships
+none since issue #47, because its code called methods that the client never had. An AI
 client counts only if the migration code reaches it and every template it loads exists
 and fills. `shared/tests/test_prompt_templates.py` checks the templates; reachability
 still needs a grep of the callers.

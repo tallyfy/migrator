@@ -12,10 +12,8 @@ logger = logging.getLogger(__name__)
 class FieldTransformer:
     """Transform Typeform fields to Tallyfy fields"""
     
-    def __init__(self, ai_client: Optional[Any] = None):
+    def __init__(self):
         """Initialize field transformer"""
-        self.ai_client = ai_client
-        
         # Typeform to Tallyfy field type mappings
         self.type_map = {
             'short_text': 'text',

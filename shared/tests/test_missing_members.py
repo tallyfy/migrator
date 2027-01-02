@@ -67,6 +67,8 @@ class Tallyfy(BaseHTTPRequestHandler):
             f'{INSIDE}/checklists/c1/steps/s1/captures': self._create_field,
             f'{INSIDE}/checklists/query': self._nothing,
             f'{INSIDE}/runs/query': self._nothing,
+            # Stands in for the AI, which finds each survey complex.
+            '/v1/messages': lambda body: (200, {'content': [{'type': 'text', 'text': '{"complexity": "complex", "confidence": 1}'}]}),
         }
         status, answer = actions.get(self.path, lambda body: (404, {}))(body)
         if status < 300:
@@ -138,6 +140,7 @@ class Tallyfy(BaseHTTPRequestHandler):
     def _answer(self, status, body):
         payload = json.dumps(body).encode()
         self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(payload)))
         if status == 429:
             self.send_header('Retry-After', '86000')

@@ -47,7 +47,7 @@ if REPO_ROOT not in sys.path:
 from shared.capture_shapes import CAPTURE_FIELD_TYPES
 
 # Every vendor, for the tree-wide scans further down. The tests of the AIClient
-# itself use AI_VENDORS below, because eleven vendors no longer ship one (#23).
+# itself use AI_VENDORS below, because twelve vendors no longer ship one (#23, #47).
 VENDORS = [
     'asana', 'basecamp', 'bpmn', 'clickup', 'cognito-forms', 'google-forms',
     'jotform', 'kissflow', 'monday', 'nextmatter', 'pipefy', 'process-street',
@@ -65,7 +65,7 @@ AI_VENDORS = sorted(
 
 def test_ai_client_discovery_is_not_empty():
     # A sweep that discovers nothing passes every assertion made about it.
-    assert len(AI_VENDORS) >= 6, f'found only {len(AI_VENDORS)} ai_client.py files'
+    assert len(AI_VENDORS) >= 5, f'found only {len(AI_VENDORS)} ai_client.py files'
 
 
 # Deliberately wide: every branch of the fallback, plus inputs that hit the

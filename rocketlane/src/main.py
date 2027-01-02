@@ -33,6 +33,7 @@ from utils.logger_config import setup_logging
 # The repo root holds the shared package; the sys.path line above only adds
 # rocketlane/src, so `import shared` would fail without this.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from shared.keys import trim_keys
 from shared.kickoff_fields import KickoffFieldCache
 from shared.missing_members import add_invite_switch, dry_run_is_set
 
@@ -55,6 +56,7 @@ class RocketLaneMigrationOrchestrator:
         """Initialize the migration orchestrator"""
         # Load environment variables
         load_dotenv()
+        trim_keys()
         
         # Setup logging
         setup_logging()

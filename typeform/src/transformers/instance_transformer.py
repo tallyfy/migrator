@@ -31,9 +31,8 @@ logger = logging.getLogger(__name__)
 class InstanceTransformer:
     """Transform Typeform responses to Tallyfy processes"""
     
-    def __init__(self, ai_client: Optional[Any] = None):
+    def __init__(self):
         """Initialize instance transformer"""
-        self.ai_client = ai_client
         logger.info("Typeform instance transformer initialized")
     
     def transform(self, response: Dict[str, Any], blueprint_id: str,
@@ -48,11 +47,11 @@ class InstanceTransformer:
         """
         
         # Extract response metadata
-        response_id = response.get('response_id', response.get('token', ''))
+        response_id = response.get('response_id') or response.get('token') or ''
         submitted_at = response.get('submitted_at', response.get('landed_at'))
         
         # Extract answers
-        answers = response.get('answers', [])
+        answers = response.get('answers') or []
         prerun_data = self._extract_answers(answers, form_structure, kickoff_fields)
         
         # Get respondent info
@@ -70,7 +69,7 @@ class InstanceTransformer:
                 'typeform_token': response.get('token'),
                 'submitted_at': submitted_at,
                 'completed': response.get('completed', True),
-                'time_to_complete': response.get('metadata', {}).get('browser'),
+                'time_to_complete': respondent['browser'],
                 'respondent': respondent
             }
         }
@@ -248,8 +247,8 @@ class InstanceTransformer:
     
     def _get_respondent_info(self, response: Dict[str, Any]) -> Dict[str, Any]:
         """Extract respondent information"""
-        metadata = response.get('metadata', {})
-        hidden = response.get('hidden', {})
+        metadata = response.get('metadata') or {}
+        hidden = response.get('hidden') or {}
         
         respondent = {
             'name': 'Anonymous',
@@ -262,12 +261,12 @@ class InstanceTransformer:
         }
         
         # Check for email in hidden fields
-        if 'email' in hidden:
+        if hidden.get('email'):
             respondent['email'] = hidden['email']
             respondent['name'] = hidden['email'].split('@')[0]
         
         # Check for name in hidden fields
-        if 'name' in hidden:
+        if hidden.get('name'):
             respondent['name'] = hidden['name']
         
         # Check for user ID
@@ -327,46 +326,3 @@ class InstanceTransformer:
             analysis['average_completion_time'] = total_time / time_count
         
         return analysis
-    
-    def map_partial_response(self, response: Dict[str, Any], blueprint_id: str) -> Dict[str, Any]:
-        """Handle partial/incomplete responses"""
-        
-        # Use AI to determine how to handle partial data if available
-        if self.ai_client and self.ai_client.enabled:
-            strategy = self.ai_client.handle_partial_response({
-                'response': response,
-                'completion_percentage': self._calculate_completion(response)
-            })
-            
-            if strategy and strategy.get('confidence', 0) > 0.7:
-                if strategy['action'] == 'create_draft':
-                    process = self.transform(response, blueprint_id)
-                    process['status'] = 'draft'
-                    process['metadata']['partial'] = True
-                    return process
-                elif strategy['action'] == 'skip':
-                    return None
-        
-        # Fallback: Create draft if >50% complete
-        if self._calculate_completion(response) > 50:
-            process = self.transform(response, blueprint_id)
-            process['status'] = 'draft'
-            process['metadata']['partial'] = True
-            return process
-        
-        return None
-    
-    def _calculate_completion(self, response: Dict[str, Any]) -> float:
-        """Calculate response completion percentage"""
-        if response.get('completed'):
-            return 100.0
-        
-        # Estimate based on answered questions
-        answers = response.get('answers', [])
-        if not answers:
-            return 0.0
-        
-        # This is an estimate as we don't know total questions
-        # Assume average form has 20 questions
-        estimated_total = 20
-        return min((len(answers) / estimated_total) * 100, 95)

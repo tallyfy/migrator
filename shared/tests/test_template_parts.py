@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import time
 
 import pytest
 
@@ -283,7 +284,16 @@ def test_process_street_asks_a_field_in_its_task(tallyfy, tmp_path):
     assert [body.get('title') or body['label'] for body in steps] == ['~2 check~', '~4 must~', '~5 size~', '~3 pay~', '~8 day~', '~9 parts~']
 
 
-def test_a_question_that_the_ai_forgets_is_named(monkeypatch):
+def survey_of(pages, sorting=None):
+    """Takes the number of questions on each page."""
+    return {'id': 's1', 'title': 'Contact', 'pages': [
+        {'id': f'p{page}', 'questions': [
+            {'id': f'q{page}-{number}', 'family': 'open_ended', 'subtype': 'single', 'headings': [{'heading': f'Question {page}-{number}'}], 'sorting': sorting}
+            for number in range(count)]}
+        for page, count in enumerate(pages)]}
+
+
+def with_a_forgetful_ai(survey, monkeypatch):
     class Forgetful:
         enabled = True
 
@@ -292,10 +302,45 @@ def test_a_question_that_the_ai_forgets_is_named(monkeypatch):
 
     transformers = transformers_of('surveymonkey', monkeypatch)
     transformer = transformers('template_transformer').TemplateTransformer(transformers('field_transformer').FieldTransformer(), Forgetful())
-    template = transformer.transform(copy.deepcopy(LONG_SURVEY))
+    return transformer.transform(copy.deepcopy(survey))
+
+
+def test_the_ai_does_not_split_a_short_survey(tallyfy, tmp_path):
+    """The answers of a response can't go into steps, so no process would start."""
+    start('surveymonkey', tallyfy, tmp_path, ANTHROPIC_API_KEY='made-up-key', ANTHROPIC_BASE_URL=tallyfy.url, RESPONDENTS='["zoe@example.com"]', SOURCE=json.dumps({
+        '/surveys/s1/details': survey_of([1]),
+        '/surveys/s1/responses/bulk': {'data': [
+            {'id': 'r1', 'metadata': {}, 'pages': [{'id': 'p0', 'questions': [{'id': 'q0-0', 'answers': [{'text': 'yes'}]}]}]}]}}))
+    assert [list(body['prerun'].values()) for body in posted(tallyfy, f'{INSIDE}/runs')] == [['yes']]
+
+
+@pytest.mark.parametrize('pages, sorting, size', [
+    ([8, 7], None, 'simple'), ([8, 8], None, 'complex'), ([1, 1, 1], None, 'complex'), ([1], {'type': 'random'}, 'complex'),
+], ids=['15 questions on 2 pages', '16 questions', '3 pages', 'logic'])
+def test_the_ai_is_asked_about_every_other_survey(pages, sorting, size, monkeypatch):
+    template = with_a_forgetful_ai(survey_of(pages, sorting), monkeypatch)
+    assert template['metadata']['complexity'] == size
+
+
+def test_a_question_that_the_ai_forgets_is_named(monkeypatch):
+    template = with_a_forgetful_ai(LONG_SURVEY, monkeypatch)
     assert [field['label'] for field in template['steps'][0]['form_fields']] == ['~3 must~', '~4 must~']
     named, = [entry['parts'] for entry in left_out(template, template['steps']) if not entry['step']]
     assert [field['label'] for field in named['questions_not_asked']] == ['~2 must~', '~5 must~']
+
+
+@pytest.mark.parametrize('source', ['typeform', 'typeform long', 'typeform complex'])
+def test_an_ai_key_changes_nothing_in_typeform(source, tallyfy, tmp_path):
+    """Its code called methods that its AI client never had, so with a key no form became a template."""
+    created = []
+    for name, settings in (('without', ''), ('with', 'ANTHROPIC_API_KEY=made-up-key\n')):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / '.env').write_text(settings)
+        start('typeform', tallyfy, folder, SOURCE=json.dumps(LIVE[source]), RESPONDENTS='["zoe@example.com"]')
+        created.append([row for row in tallyfy.taken if row[0].startswith(f'{INSIDE}/checklists')])
+        tallyfy.taken.clear()
+    assert created[0] == created[1] != []
 
 
 def test_a_group_that_is_a_step_and_the_last_screen_of_each_form_are_not_named(monkeypatch):
@@ -328,11 +373,11 @@ def test_only_what_somebody_misses_is_named(caplog):
         {'field': 'Size', 'value': 0}, {'field': 'City', 'value': False}, {'step': 'Sign it', 'status': 'active'},
         {'id': 'r1', 'order': 2, 'version': 3, 'wait': {'days': 0}, 'weekdays': [0, 1]}]
     hooks = [{'url': 'https://example.com', 'secret': 'hush', 'headers': {'Authorization': 'hush'}}, {'url': 'https://example.org', 'headers': {}}]
-    template = {'name': 'Onboarding', 'version': 1, 'status': 'active', 'metadata': {'source': 'x'}, 'rules': rules, 'webhooks': hooks, 'is_public': False, 'kick_off_form': kickoff, 'steps': steps}
+    template = {'name': 'Onboarding', 'version': 1, 'status': 'active', 'text': 'active', 'metadata': {'source': 'x'}, 'rules': rules, 'webhooks': hooks, 'is_public': False, 'kick_off_form': kickoff, 'steps': steps}
     named = left_out(template, steps, kickoff)
     assert named == [
         {'template': 'Onboarding', 'step': '', 'field': '', 'parts': {
-            'rules': rules, 'webhooks': [{'url': 'https://example.com', 'secret': NOT_SHOWN, 'headers': NOT_SHOWN}, {'url': 'https://example.org'}]}},
+            'text': 'active', 'rules': rules, 'webhooks': [{'url': 'https://example.com', 'secret': NOT_SHOWN, 'headers': NOT_SHOWN}, {'url': 'https://example.org'}]}},
         {'template': 'Onboarding', 'step': '', 'field': 'Map', 'parts': {'type': 'map'}},
         {'template': 'Onboarding', 'step': '', 'field': 'Town', 'parts': {'unused_options': ['Rome'], 'unused_columns': ['Item']}},
         {'template': 'Onboarding', 'step': '', 'field': 'Car', 'parts': {'made_up_options': ['Car']}},
@@ -381,6 +426,7 @@ def test_the_value_of_a_name_that_sounds_like_a_secret(pair, shown):
     ('https://example.com/@zoe', 'https://example.com/@zoe'),
     ('https://example.com/hook#access_token=hush', 'https://example.com/hook#access_token=...' + REST_NOT_SHOWN),
     ('example.com/hook?token=hush', 'example.com/hook?token=...' + REST_NOT_SHOWN),
+    ('Send x-api-key=hush with it.', 'Send x-api-key=... with it.' + REST_NOT_SHOWN),
     # In a text, the address is for a person who reads it.
     ('Watch https://example.com/video?v=7 first.', 'Watch https://example.com/video?v=7 first.'),
     ('Send it to https://zoe:hush@example.com/hook now.', 'Send it to https://example.com/hook now.' + REST_NOT_SHOWN),
@@ -393,6 +439,12 @@ def test_a_text_is_named_without_its_password(address, shown, caplog):
     named, = left_out({'name': 'Onboarding', 'webhooks': [{'text': address}]}, [])
     assert named['parts'] == {'webhooks': [{'text': shown}]}
     assert 'hush' not in caplog.text
+
+
+def test_a_very_long_word_does_not_hold_up_the_list():
+    started = time.monotonic()
+    left_out({'name': 'Onboarding', 'rules': 'a' * 60_000}, [])
+    assert time.monotonic() - started < 3
 
 
 @pytest.mark.parametrize('part', [{'active': False}, {'Active': False}, {'is_active': True}, {'enabled': False}, {'value': False}])
