@@ -487,10 +487,56 @@ def test_a_client_reads_what_tallyfy_made(vendor, tallyfy):
     assert client.create_guest('zoe@example.com', 'Zoe')['id'] == 1
 
 
-@pytest.mark.parametrize('goes_on, code', [('false', 1), ('true', 0)])
-def test_rocketlane_reports_a_phase_that_stopped_and_who_was_invited(goes_on, code, tallyfy, tmp_path):
-    run = start('rocketlane', tallyfy, tmp_path, SWITCH, TEMPLATE_BATCH_SIZE='none', CONTINUE_ON_ERROR=goes_on)
+ROCKETLANE_PHASES = ['discovery', 'users_customers', 'templates', 'projects', 'validation']
+
+
+@pytest.mark.parametrize('goes_on', ['false', 'true'])
+@pytest.mark.parametrize('settings, stopped, without_it', [
+    ({'REFUSED': 'get_customers'}, 'discovery', ['users_customers', 'templates', 'projects', 'validation']),
+    ({'PEOPLE': '["nobody"]'}, 'users_customers', ['projects']),
+    ({'TEMPLATE_BATCH_SIZE': 'none'}, 'templates', ['projects']),
+    ({'PROJECT_BATCH_SIZE': 'none'}, 'projects', []),
+])
+def test_rocketlane_runs_only_the_phases_that_can_follow(settings, stopped, without_it, goes_on, tallyfy, tmp_path):
+    run = start('rocketlane', tallyfy, tmp_path, SWITCH, CONTINUE_ON_ERROR=goes_on, **settings)
+    assert run.returncode == 1
+    phases = newest_report(tmp_path)['phases']
+    assert [name for name in phases if 'error' in phases[name]] == [stopped]
+    not_run = without_it if goes_on == 'true' else ROCKETLANE_PHASES[ROCKETLANE_PHASES.index(stopped) + 1:]
+    assert {name: phases[name] for name in phases if 'not_run' in phases[name]} == {
+        name: {'not_run': f'{stopped} failed'} for name in not_run}
+    assert list(phases) == ROCKETLANE_PHASES
+    for name in not_run:
+        assert f'Phase {name} not run: {stopped} failed' in run.stdout
+    assert 'Migration completed' not in run.stdout
+    if stopped == 'discovery':
+        assert all(where.endswith('/query') for method, where, body in tallyfy.requests if method == 'POST')
+
+
+@pytest.mark.parametrize('goes_on', ['false', 'true'])
+def test_rocketlane_ends_well_when_no_phase_stops(goes_on, tallyfy, tmp_path):
+    run = start('rocketlane', tallyfy, tmp_path, CONTINUE_ON_ERROR=goes_on)
+    assert run.returncode == 0
+    phases = newest_report(tmp_path)['phases']
+    assert list(phases) == ROCKETLANE_PHASES
+    assert not any('error' in phase or 'not_run' in phase for phase in phases.values())
+    assert 'Migration completed' in run.stdout
+
+
+@pytest.mark.parametrize('refused, code', [('none', 0), ('list_users', 1)])
+def test_process_street_ends_with_an_error_when_a_phase_stopped(refused, code, tallyfy, tmp_path):
+    run = start('process-street', tallyfy, tmp_path, REFUSED=refused)
     assert run.returncode == code
+    phases = newest_report(tmp_path)['results']
+    assert [name for name in phases if phases[name].get('status') == 'failed'] == ['users'] * code
+    assert list(phases)[-1] == 'validation'
+    assert ('Migration completed' in run.stdout + run.stderr) == (code == 0)
+
+
+@pytest.mark.parametrize('goes_on', ['false', 'true'])
+def test_rocketlane_reports_a_phase_that_stopped_and_who_was_invited(goes_on, tallyfy, tmp_path):
+    run = start('rocketlane', tallyfy, tmp_path, SWITCH, TEMPLATE_BATCH_SIZE='none', CONTINUE_ON_ERROR=goes_on)
+    assert run.returncode == 1
     report = newest_report(tmp_path)
     assert 'none' in report['phases']['templates']['error']
     assert report['statistics']['errors'] == 2  # The phase, and the customer without an id.

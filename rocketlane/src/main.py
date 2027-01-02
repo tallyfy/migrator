@@ -38,6 +38,15 @@ from shared.missing_members import add_invite_switch, dry_run_is_set
 
 logger = logging.getLogger(__name__)
 
+# The results each phase uses. A project becomes a process of its template, with its people.
+NEEDS = {
+    'discovery': [],
+    'users_customers': ['discovery'],
+    'templates': ['discovery'],
+    'projects': ['discovery', 'users_customers', 'templates'],
+    'validation': ['discovery'],
+}
+
 
 class RocketLaneMigrationOrchestrator:
     """Orchestrates the 5-phase migration from RocketLane to Tallyfy"""
@@ -162,8 +171,17 @@ class RocketLaneMigrationOrchestrator:
         results = {}
         completed_phases = checkpoint.get('completed_phases', []) if checkpoint else []
         
-        try:
-            for phase in phases_to_run:
+        go_on = os.getenv('CONTINUE_ON_ERROR', 'false').lower() == 'true'
+        failed = []
+
+        for phase in phases_to_run:
+            missing = [needed for needed in NEEDS[phase] if needed in failed] if go_on else failed
+            if missing:
+                logger.error(f"Phase {phase} not run: {missing[0]} failed")
+                results[phase] = {'not_run': f'{missing[0]} failed'}
+                continue
+
+            try:
                 logger.info(f"\n{'=' * 60}")
                 logger.info(f"PHASE: {phase.upper()}")
                 logger.info(f"{'=' * 60}")
@@ -191,16 +209,17 @@ class RocketLaneMigrationOrchestrator:
                 
                 logger.info(f"✓ Phase {phase} completed in {phase_duration:.1f} seconds")
                 
-        except Exception as e:
-            logger.error(f"Phase {phase} failed: {e}")
-            results[phase] = {'error': str(e)}
-            if not os.getenv('CONTINUE_ON_ERROR', 'false').lower() == 'true':
-                self._generate_report(results, dry_run)
-                raise
+            except Exception as e:
+                logger.error(f"Phase {phase} failed: {e}", exc_info=True)
+                results[phase] = {'error': str(e)}
+                failed.append(phase)
         
         # Generate final report
         self._generate_report(results, dry_run)
         
+        if failed:
+            raise RuntimeError(f"Phases that failed: {', '.join(failed)}")
+
         logger.info("\n" + "=" * 80)
         logger.info(f"Migration completed, errors: {self._count_errors(results)}")
         logger.info(f"Total time: {self._get_elapsed_time()}")

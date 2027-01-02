@@ -250,6 +250,10 @@ class MigrationOrchestrator:
         # Generate final report
         self._generate_report(results, dry_run)
         
+        failed = [phase for phase, result in results.items() if result.get('status') == 'failed']
+        if failed:
+            raise RuntimeError(f"Phases that failed: {', '.join(failed)}")
+
         logger.info("\n" + "=" * 80)
         logger.info("Migration completed!")
         logger.info(f"Total time: {self._get_elapsed_time()}")
