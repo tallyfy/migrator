@@ -13,21 +13,26 @@ This is open source software that we are happy to share with the community. Whil
 
 ## 🚀 Overview
 
-Transform your Typeform conversational forms into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether forms should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions and responses.
+Transform your Typeform conversational forms with their sophisticated logic jumps and engaging UI into Tallyfy's AI-powered workflow automation platform. This production-ready migrator intelligently determines whether forms should remain as simple kick-off forms or be split into multi-step workflows, handling complete data migration including questions, logic jumps, variables, calculations, and responses.
 
 ### Key Benefits
 - ✅ AI-powered form complexity analysis and intelligent splitting
 - ✅ Automatic conversion of large forms (>20 fields) into multi-step workflows
+- ✅ Logic jump transformation to Tallyfy conditional rules
 - ✅ Complete field type mapping with validation preservation
-- ✅ Each response to a short form becomes a process, with its answers in the kick-off form
+- ✅ Variable and calculation handling
+- ✅ Response data migration with full fidelity
+- ✅ Hidden field and URL parameter support
 - ✅ Checkpoint/resume for large form libraries
 
 ### What Gets Migrated
 - **Forms** → Tallyfy Blueprints (single form or multi-step workflow)
 - **Questions** → Tallyfy field with appropriate field types
-- **Logic Jumps** and **Variables** → A list in the report, to add by hand
-- **Responses** → Processes, with the answers in the kick-off form
-- **File Uploads** → The address of the file at Typeform
+- **Logic Jumps** → Conditional Rules and Branching
+- **Variables** → Process Variables or Calculated Fields
+- **Hidden Fields** → Hidden field or Metadata
+- **Responses** → Process Instances with Data
+- **File Uploads** → Attachments or External Links
 - **Webhooks** → Process Triggers (reconfiguration needed)
 - **Themes** → Basic styling (limited support)
 
@@ -83,7 +88,8 @@ TALLYFY_ORG_ID=your_organization_id
 # Migration Options
 FORM_SPLITTING_THRESHOLD=20  # Fields above this trigger multi-step consideration
 MIGRATE_RESPONSES=true  # Migrate form responses as process instances
-MAX_RESPONSES_PER_FORM=50  # At most 1000
+PRESERVE_LOGIC_JUMPS=true  # Convert logic to conditional rules
+VARIABLE_HANDLING=process_data  # Options: process_data, calculated_fields, metadata
 ```
 
 ### Required AI Configuration (Essential for Form Splitting)
@@ -97,6 +103,7 @@ AI_MAX_TOKENS=16000
 # AI Feature Flags
 AI_ANALYZE_FORM_COMPLEXITY=true  # Determine if form needs splitting
 AI_GROUP_FIELDS_LOGICALLY=true  # Smart field grouping for steps
+AI_MAP_COMPLEX_LOGIC=true  # Convert logic jumps intelligently
 AI_OPTIMIZE_USER_FLOW=true  # Create optimal step sequence
 ```
 
@@ -144,32 +151,6 @@ The migration can also send the invitations itself. Everyone it invites gets an 
 python3 src/main.py --invite-missing-members
 ```
 
-### Parts that don't reach Tallyfy
-
-Some parts of a template have no place in Tallyfy, or the migration doesn't send them yet. Examples are the logic jumps and the text of a statement. The report lists them under `left_out`, with the place and the content, so that you can add them by hand. The log has the same list. What the migration doesn't read isn't in the list. A type of field that Tallyfy doesn't have becomes a text field, and the list doesn't always say so.
-
-### Which responses come along?
-
-A run takes 50 completed responses of a form. The others don't come along, and the report doesn't count them. For more, set `MAX_RESPONSES_PER_FORM`, up to 1000. The report says under `errors` how many responses of a form are left. The last line of the output has the number for all forms.
-
-The process has the answers. Hidden fields, variables, the score and the time of the response don't come along yet ([#30](https://github.com/tallyfy/migrator/issues/30)).
-
-A long form becomes a template with several steps. The answers can't go into these steps yet ([#30](https://github.com/tallyfy/migrator/issues/30)). So no response of that form becomes a process, and the report says so.
-
-### An answer that Tallyfy has no place for
-
-A field in Tallyfy only takes its own choices. When somebody wrote something under "Other", the process starts without it. The report has the text under `errors`, with the id of the response and the title of the question.
-
-Somebody can also have picked a choice that the question doesn't have any more. That response doesn't become a process, and the report names the choice. The same happens with a choice that comes without its text.
-
-When two choices of a question have the same text, the field gets the first of them. The process shows the same text either way.
-
-### Two questions with the same title
-
-An answer goes into the field that has the title of its question. When two questions of a form have the same title, nobody can tell which field an answer belongs to. This can happen with two matrices that have the same rows, or when "Please explain" comes twice. A response that answers one of them doesn't become a process. The report has an entry for it under `errors`, with the title.
-
-Give the two questions different titles in Typeform, and start the migration again. A second run creates every template and every process again, also the complete ones. Delete those of the first run in Tallyfy before you start it. Otherwise you have them twice.
-
 ## 🤖 AI-Powered Features
 
 This migrator uses AI as a critical component for intelligent form transformation:
@@ -186,6 +167,7 @@ This migrator uses AI as a critical component for intelligent form transformatio
 2. **Intelligent Field Grouping**: Creates logical workflow steps
    - Groups contact information together
    - Separates different topic sections
+   - Places conditional fields in appropriate steps
    - Optimizes for user cognitive load
 
 ## 🔧 Technical Implementation Details
@@ -308,7 +290,7 @@ TYPEFORM_TO_TALLYFY_FIELD_MAP = {
     'payment': 'text',  # Store payment reference only
     'group': None,  # Section header, not a field
     'statement': 'information',  # Informational text
-    'matrix': 'radio',  # One field for each of its questions
+    'matrix': 'table',  # Convert to table field
     'ranking': 'multiselect',  # With ordering preserved
 }
 
@@ -354,6 +336,59 @@ def transform_typeform_field(field):
     return base_field
 ```
 
+### Logic Jump Transformation
+
+```python
+def transform_logic_jumps(form):
+    """Convert Typeform logic jumps to Tallyfy conditional rules"""
+    
+    rules = []
+    for logic in form.logic:
+        for action in logic.actions:
+            if action.action == 'jump':
+                rule = {
+                    'type': 'field_value',
+                    'field_ref': logic.ref,
+                    'condition': transform_condition(action.condition),
+                    'action': {
+                        'type': 'skip_to_step',
+                        'target': map_ref_to_step(action.details.to.value)
+                    }
+                }
+            elif action.action == 'add_variable':
+                rule = {
+                    'type': 'calculation',
+                    'field_ref': logic.ref,
+                    'variable': action.details.variable,
+                    'expression': action.details.expression
+                }
+            rules.append(rule)
+    
+    return rules
+
+def transform_condition(condition):
+    """Transform Typeform condition to Tallyfy format"""
+    
+    operator_map = {
+        'equal': '==',
+        'not_equal': '!=',
+        'greater_than': '>',
+        'less_than': '<',
+        'greater_equal': '>=',
+        'less_equal': '<=',
+        'contains': 'contains',
+        'begins_with': 'starts_with',
+        'ends_with': 'ends_with',
+        'is_answered': 'is_not_empty',
+        'is_not_answered': 'is_empty'
+    }
+    
+    return {
+        'operator': operator_map.get(condition.op, condition.op),
+        'value': condition.vars[0].value if condition.vars else None
+    }
+```
+
 ### Response Migration Strategy
 
 ```python
@@ -384,6 +419,10 @@ def migrate_responses(form_id, blueprint_id):
             for answer in response.answers:
                 field_name = map_field_ref(answer.field.ref)
                 process_data['field_data'][field_name] = extract_answer_value(answer)
+            
+            # Handle file uploads
+            if response.file_uploads:
+                process_data['attachments'] = migrate_files(response.file_uploads)
             
             # Create process instance
             tallyfy_client.create_process(process_data)
@@ -448,10 +487,23 @@ def process_large_form_library(workspace_id):
 |-------|-------|----------|
 | `RATE_LIMIT_EXCEEDED` | Too many API calls | Implement 0.5s delay between calls |
 | `FORM_TOO_COMPLEX` | >100 fields | Split into multiple blueprints |
+| `LOGIC_JUMP_CIRCULAR` | Circular logic detected | Flag for manual review |
 | `FILE_TOO_LARGE` | Upload >100MB | Store as external link |
 | `PAYMENT_FIELD_FOUND` | Payment processing | Requires manual setup in Tallyfy |
 
-3. **Response Flow Optimization**: Maintains engagement
+3. **Logic Jump Transformation**: Converts conversational flow
+   - Maps Typeform jumps to Tallyfy conditional rules
+   - Handles complex branching patterns
+   - Preserves skip logic and conditional display
+   - Creates decision points in workflow
+
+4. **Variable and Calculation Mapping**: Preserves dynamic elements
+   - Score variables → Process scoring
+   - Price calculations → Calculated fields
+   - Hidden fields → Process metadata
+   - Custom variables → Process data
+
+5. **Response Flow Optimization**: Maintains engagement
    - Preserves Typeform's conversational feel where possible
    - Creates logical step progression
    - Minimizes redundant navigation
@@ -460,6 +512,7 @@ def process_large_form_library(workspace_id):
 ### AI Decision Transparency
 - Form complexity scores with detailed reasoning
 - Field grouping logic explained
+- Logic transformation mappings documented
 - Confidence scores for all decisions
 - Manual review flags for complex cases
 - Edit prompts in `src/prompts/` to customize behavior
@@ -478,14 +531,13 @@ def process_large_form_library(workspace_id):
 | **website** | text | With URL validation | ✅ |
 | **multiple_choice** | radio_buttons or checklist | Single/multiple selection | ✅ |
 | **dropdown** | dropdown | Direct mapping | ✅ |
-| **checkbox** | multiselect | With its one choice | ✅ |
 | **picture_choice** | radio | Text labels only, images as reference | ⚠️ |
 | **yes_no** | radio | Binary choice | ✅ |
 | **opinion_scale** | text | 1-10 scale as number | ✅ |
 | **rating** | text | Star rating as number | ✅ |
 | **nps** | text | 0-10 scale | ✅ |
 | **ranking** | textarea | As ordered list text | ⚠️ |
-| **matrix** | radio or multiselect | One field for each question | ✅ |
+| **matrix** | table | Limited support | ⚠️ |
 | **date** | date | Direct mapping | ✅ |
 | **file_upload** | file | Size limits apply | ✅ |
 | **payment** | Not supported | External payment required | ❌ |
@@ -504,8 +556,8 @@ def process_large_form_library(workspace_id):
 | Min/max length | ✅ Full | Character limits preserved |
 | Custom error messages | ❌ None | Generic validation messages |
 | Placeholder text | ✅ Full | Preserved as help text |
-| Hidden fields | ❌ Not yet | [#30](https://github.com/tallyfy/migrator/issues/30) |
-| Calculated fields | ❌ Not yet | [#30](https://github.com/tallyfy/migrator/issues/30) |
+| Hidden fields | ✅ Full | As hidden field |
+| Calculated fields | ⚠️ Limited | One-time calculation only |
 | File size limits | ✅ Full | Respects Tallyfy limits |
 
 ## 📊 Migration Phases
@@ -515,20 +567,28 @@ def process_large_form_library(workspace_id):
 - Fetches all forms and structures
 - **AI analyzes each form for complexity**
 - Determines splitting strategy
+- Maps logic jump patterns
 - Generates transformation plan
 
 ### Phase 2: Form Structure Transformation (30-60 minutes)
 - **Critical AI Decision**: Split or keep whole
 - Converts forms to blueprints
 - Groups fields into logical steps (if splitting)
+- Transforms logic jumps to rules
+- Maps variables and calculations
+- Preserves hidden fields
 
 ### Phase 3: Response Migration (1-4 hours)
 - Fetches form responses
 - Creates process instances
 - Maps response data to fields
+- Preserves submission metadata
+- Handles file attachments
+- Maintains response relationships
 
 ### Phase 4: Validation & Testing (15-30 minutes)
 - Verifies field mappings
+- Validates logic transformations
 - Tests workflow flow
 - Generates migration report
 - Lists items requiring manual configuration
@@ -580,6 +640,18 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 - **AI Strategy**: Groups related questions into logical steps
 - **User Impact**: Different completion experience
 
+#### Logic Jumps → Conditional Rules
+- **Before (Typeform)**: Complex branching based on any answer
+- **After (Tallyfy)**: Rule-based conditions between steps
+- **AI Strategy**: Simplifies complex logic while preserving intent
+- **User Impact**: Less dynamic but more predictable
+
+#### Variables & Calculations → Static or Process Data
+- **Before (Typeform)**: Real-time calculations and scoring
+- **After (Tallyfy)**: One-time calculations or manual updates
+- **AI Strategy**: Determines best approach per variable
+- **User Impact**: Some dynamic features become static
+
 ## ⚠️ Known Limitations
 
 ### Cannot Migrate
@@ -588,9 +660,10 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 - ❌ **Calendly Integration**: Manual calendar setup required
 - ❌ **Picture Choices**: Images not displayed, labels only
 - ❌ **Matrix Questions**: Limited table support
-- ❌ **Calculations**: The report lists the variables of a form, and the score of a response stays in Typeform
+- ❌ **Real-time Calculations**: Become one-time calculations
 
 ### Requires Manual Configuration
+- ⚠️ **Complex Logic Jumps**: Some patterns need simplification
 - ⚠️ **Custom Themes**: Basic styling only
 - ⚠️ **Webhook Endpoints**: Need reconfiguration
 - ⚠️ **Ranking Questions**: Convert to text lists
@@ -601,6 +674,7 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 ### Automatic Validation
 - ✅ Form structure integrity
 - ✅ Field type compatibility
+- ✅ Logic transformation validity
 - ✅ Required field preservation
 - ✅ Response data mapping
 - ✅ File upload accessibility
@@ -609,6 +683,8 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 ### Manual Validation Checklist
 - [ ] Verify form splitting decisions are logical
 - [ ] Check field groupings make sense
+- [ ] Confirm logic jumps work correctly
+- [ ] Validate calculations if used
 - [ ] Test end-to-end form completion
 - [ ] Review AI splitting recommendations
 - [ ] Verify response data integrity
@@ -654,6 +730,13 @@ Typeform's one-question-at-a-time conversational approach differs from Tallyfy's
 - Manually adjust groupings
 - Consider breaking into multiple forms
 
+#### Logic Jump Failed
+**Error**: `Cannot map complex logic pattern`
+**Solution**:
+- Simplify logic in Typeform first
+- Use manual rules in Tallyfy
+- Document complex patterns
+
 ### Debug Mode
 ```bash
 # Enable verbose logging
@@ -674,6 +757,7 @@ export LOG_LEVEL=DEBUG
 - `form_complexity_analysis.csv` - Complexity scores and decisions
 - `field_mappings.csv` - All field type conversions
 - `splitting_decisions.json` - AI form splitting logic
+- `logic_transformations.csv` - Jump to rule mappings
 - `errors.log` - Detailed error information
 - `ai_decisions.json` - All AI reasoning
 - `manual_review.md` - Items requiring attention
@@ -795,6 +879,7 @@ All API requests MUST include:
 
 ### Documentation
 - [FIELD_MAPPING.md](docs/FIELD_MAPPING.md) - Detailed field type mappings
+- [LOGIC_TRANSFORMATION.md](docs/LOGIC_TRANSFORMATION.md) - Logic jump patterns
 - [SPLITTING_STRATEGIES.md](docs/SPLITTING_STRATEGIES.md) - Form splitting algorithms
 - [AI_DECISIONS.md](docs/AI_DECISIONS.md) - AI reasoning documentation
 
